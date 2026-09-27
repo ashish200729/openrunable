@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+.vite/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+.impeccable/
