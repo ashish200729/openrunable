@@ -1,6 +1,6 @@
 # OpenRunable
 
-OpenRunable is a TypeScript starter for a local-first desktop workspace with three planned products: general AI Chat, system-wide dictation (Flow), and bot-free meeting notes (Notetaker). This repository currently contains **templates only**. It does not connect to AI providers, capture audio, send messages, or save user data.
+OpenRunable is a TypeScript starter for a local-first desktop workspace with three planned products: general AI Chat, system-wide dictation (Flow), and bot-free meeting notes (Notetaker). The workspace opens without an account or network service. Chat, dictation, and recording are still templates; Flow permission setup and provider configuration are available in the desktop app.
 
 ## Requirements
 
@@ -20,7 +20,25 @@ In another terminal, run the single-page site:
 npm run dev:site
 ```
 
-The site uses the Next.js development server, usually at `http://localhost:3000`. The desktop command starts Electron Forge and the Vite renderer. No API keys or accounts are required.
+The site uses the Next.js development server, usually at `http://localhost:3000`. The desktop command starts Electron Forge and the Vite renderer. No API keys, accounts, PostgreSQL server, Redis server, or Docker setup are required.
+
+## Local data
+
+On first launch, Electron main creates a SQLite file at `userData/data/openrunable.sqlite`. The main process owns the database; the renderer and public site have no database access. Versioned migrations hold settings, provider profiles, and encrypted provider keys. Future Chat, Flow, and Notetaker data will get feature-specific tables when those workflows are implemented.
+
+SQLite uses WAL mode, foreign-key checks, and durable commits. The existing Flow onboarding state remains in `userData/flow-setup.json` so current user choices are preserved. If you back up the database manually, close OpenRunable first so the SQLite file and any WAL changes are consistent. The previous PostgreSQL and Redis setup is no longer used; an existing private `.env` file is left untouched.
+
+The old PostgreSQL settings table was never connected to a product screen and is not migrated automatically. No local or remote PostgreSQL data is deleted by this change.
+
+## Provider settings
+
+Open **Providers** in the desktop sidebar. The overview shows language and transcription provider cards. Each card opens its own setup page with connection status, model discovery, manual model entry, a default choice, and a test action. Presets cover OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, Ollama, and Deepgram where their APIs support the relevant capability. Custom endpoints support the OpenAI-compatible format and must expose a working model list. Remote custom URLs require HTTPS; localhost may use HTTP.
+
+Save first checks provider access and loads a compatible model list. Invalid keys and failed endpoints are not saved, and a failed edit preserves the previous connection. Older saved profiles remain marked **Needs verification** until checked. Keys are encrypted in Electron main using the operating system's key store and stored as ciphertext in SQLite. They are never returned through preload. If secure key storage is unavailable, saving a key fails rather than falling back to plaintext. On macOS, a consistently signed app is needed for stable Keychain behavior across updates. A language-model test sends a short prompt and may incur a provider charge; a transcription test sends only the audio file the user explicitly chooses. Test output and audio are not stored.
+
+Configured providers are not yet connected to Chat, Flow, or Notetaker. No recording, dictation, or conversation generation is enabled by this settings page. Vercel AI Gateway is not required or used by default; its OpenAI-compatible language endpoint can be configured as a custom connection if desired.
+
+See [provider integration notes](docs/provider-integrations.md) for supported API protocols and security boundaries.
 
 ## Checks and packaging
 
@@ -48,4 +66,4 @@ See [architecture](docs/architecture.md), [product record](PRODUCT.md), and [des
 
 ## Status
 
-All product actions are intentionally unavailable. The screens show their future roles and empty states without requesting microphone or system permissions. The project is MIT licensed. OpenRunable is a working name; no public deployment or release is configured.
+Chat, dictation, and recording actions are intentionally unavailable. Flow permission setup is available and requests an OS permission only after the user chooses to begin setup. The project is MIT licensed. OpenRunable is a working name; no public deployment or release is configured.

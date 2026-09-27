@@ -23,7 +23,7 @@ export function ChatScreen() {
         <div className="mt-6 space-y-2.5" aria-label="Example task areas">
           {examples.map((example) => <div key={example} className="rounded-xl border border-border bg-[#F8F7F5] px-5 py-4 text-sm text-[#514B46]">{example}</div>)}
         </div>
-        <p className="mt-5 text-center text-xs leading-5 text-muted-foreground">This is a visual preview. Messaging, files, tools, and provider connections are not active yet.</p>
+        <p className="mt-5 text-center text-xs leading-5 text-muted-foreground">This is a visual preview. Messaging, files, tools, and model use are not active yet.</p>
       </div>
     </section>
   );

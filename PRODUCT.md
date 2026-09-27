@@ -4,7 +4,7 @@
 
 ## Platform
 
-web
+desktop
 
 ## Stack
 
@@ -16,7 +16,7 @@ People who work on macOS or Windows and want one personal workspace for general 
 
 ## Product Purpose
 
-OpenRunable is planned as a local-first, open-source desktop workspace with three related products: Chat, Flow-style dictation, and bot-free Notetaker. The starter release demonstrates the product structure and visual experience. It does not yet perform AI generation, audio capture, transcription, or persistence.
+OpenRunable is planned as a local-first, open-source desktop workspace with three related products: Chat, Flow-style dictation, and bot-free Notetaker. The current release demonstrates the product structure and visual experience, plus Flow permission setup and global language/transcription provider configuration. It does not yet perform Chat generation, ongoing audio capture, product transcription, or conversation persistence.
 
 ## Positioning
 
@@ -33,7 +33,7 @@ The desktop app is the primary product. A single-page public site introduces the
 - Future Flow: system-wide microphone dictation and text insertion.
 - Future Notetaker: local microphone and system-audio capture, transcript, notes, and meeting context for Chat.
 - User-selected providers are the intended path for all three products. No hosted account or sync service is required for the initial personal-use product.
-- Product actions in the starter must be clearly unavailable. The starter must not request audio permissions, contact AI providers, or suggest that unfinished actions work.
+- Product actions in the starter must be clearly unavailable. Flow may request microphone permission only after the user starts its setup. Provider settings may make direct, user-initiated model discovery and test requests; Chat, Flow, and Notetaker do not call providers yet.
 - The project uses the MIT license. No public deployment is part of this starter task.
 
 ## Brand Commitments

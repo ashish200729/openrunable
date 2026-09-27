@@ -35,7 +35,8 @@ Contrast and hierarchy come from surface changes, type, and whitespace. Avoid co
 
 ## Behavior and state
 
-- Desktop navigation is active. Search, new tasks, attachments, agent selection, voice input, sending, dictation, and recording stay unavailable and labeled honestly. The chat textarea is read-only.
+- Desktop navigation and Flow permission setup are active. Search, new tasks, attachments, agent selection, voice input, sending, dictation, and recording stay unavailable and labeled honestly. The chat textarea is read-only.
+- Provider settings uses a card overview and dedicated setup pages. Brand marks are bundled locally. Connection, model, test, and error states stay visible on the provider page; the only confirmation dialog is for removing a saved connection.
 - The site links only to real sections. There are no placeholder authentication, download, pricing, or provider actions.
 - Focus rings, readable muted text, keyboard navigation, and reduced-motion behavior are part of the shared theme.
 - No preview text should imply that provider calls, audio capture, or saved user data already work.
