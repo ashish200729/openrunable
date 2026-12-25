@@ -30,6 +30,8 @@ export interface FlowSetupState {
   plan: 'free';
 }
 
+export type FlowPrivacyPane = 'accessibility' | 'microphone';
+
 /** Keep this surface narrow: future privileged actions need explicit methods and validation. */
 export interface DesktopBridge {
   getAppInfo(): Promise<DesktopAppInfo>;
@@ -47,5 +49,7 @@ export interface DesktopBridge {
   requestFlowMicrophone(): Promise<FlowSetupState>;
   beginFlowWindowsMicrophoneCheck(): Promise<void>;
   finishFlowWindowsMicrophoneCheck(granted: boolean): Promise<FlowSetupState>;
+  /** Opens the operating system's own privacy pane; needed once a permission has been denied. */
+  openFlowPrivacySettings(pane: FlowPrivacyPane): Promise<void>;
   dismissFlowOnboarding(): Promise<FlowSetupState>;
 }

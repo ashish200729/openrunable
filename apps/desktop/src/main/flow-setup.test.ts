@@ -38,14 +38,16 @@ beforeEach(async () => {
   mock.accessibilityGranted = false;
   mock.microphoneStatus = 'not-determined';
   mock.accessibilityPrompt.mockClear();
-  mock.microphonePrompt.mockClear();
+  mock.microphonePrompt.mockClear().mockResolvedValue(false);
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await rm(mock.directory, { recursive: true, force: true });
 });
 
 it('reads live macOS permissions and persists only onboarding dismissal', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
   expect(await getFlowSetup()).toMatchObject({
     accessibility: 'not-determined',
     microphone: 'not-determined',
@@ -73,19 +75,15 @@ it('reads live macOS permissions and persists only onboarding dismissal', async 
 });
 
 it('requires a successful Windows microphone check and notices later system denial', async () => {
-  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
-  try {
-    mock.microphoneStatus = 'granted';
-    expect(await getFlowSetup()).toMatchObject({
-      platform: 'win32',
-      accessibility: 'not-required',
-      microphone: 'not-determined',
-    });
-    await finishFlowWindowsMicrophoneCheck(true);
-    expect(await getFlowSetup()).toMatchObject({ microphone: 'granted' });
-    mock.microphoneStatus = 'denied';
-    expect(await getFlowSetup()).toMatchObject({ microphone: 'denied' });
-  } finally {
-    platform.mockRestore();
-  }
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+  mock.microphoneStatus = 'granted';
+  expect(await getFlowSetup()).toMatchObject({
+    platform: 'win32',
+    accessibility: 'not-required',
+    microphone: 'not-determined',
+  });
+  await finishFlowWindowsMicrophoneCheck(true);
+  expect(await getFlowSetup()).toMatchObject({ microphone: 'granted' });
+  mock.microphoneStatus = 'denied';
+  expect(await getFlowSetup()).toMatchObject({ microphone: 'denied' });
 });

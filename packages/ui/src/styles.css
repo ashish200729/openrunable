@@ -22,7 +22,11 @@
   --muted-foreground: #6b6b67;
   --accent: #f0efeb;
   --accent-foreground: #111111;
-  --destructive: #111111;
+  --destructive: #a63a2b;
+  --destructive-surface: #fbf1ee;
+  --success: #2f6b4a;
+  --success-surface: #eef4ef;
+  --sidebar: #f3f2ee;
   --border: #e5e4df;
   --input: #e5e4df;
   --ring: #111111;
@@ -47,6 +51,10 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-surface: var(--destructive-surface);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-sidebar: var(--sidebar);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -68,4 +76,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
