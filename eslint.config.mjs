@@ -16,6 +16,7 @@ export default [
   },
   {
     files: ['apps/desktop/forge.config.cjs'],
-    languageOptions: { globals: { module: 'readonly', require: 'readonly', __dirname: 'readonly' } }
+    languageOptions: { globals: { module: 'readonly', require: 'readonly', __dirname: 'readonly' } },
+    rules: { '@typescript-eslint/no-require-imports': 'off' }
   }
 ];

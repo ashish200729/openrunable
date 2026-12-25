@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -9,10 +9,12 @@ const mock = vi.hoisted(() => ({
   microphoneStatus: 'not-determined' as string,
   accessibilityPrompt: vi.fn(),
   microphonePrompt: vi.fn().mockResolvedValue(false),
+  openExternal: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('electron', () => ({
   app: { getPath: () => mock.directory },
+  shell: { openExternal: mock.openExternal },
   systemPreferences: {
     isTrustedAccessibilityClient: (prompt: boolean) => {
       if (prompt) mock.accessibilityPrompt();
@@ -27,6 +29,7 @@ import {
   dismissFlowOnboarding,
   finishFlowWindowsMicrophoneCheck,
   getFlowSetup,
+  openFlowPrivacySettings,
   requestFlowAccessibility,
   requestFlowMicrophone,
 } from './flow-setup';
@@ -86,4 +89,29 @@ it('requires a successful Windows microphone check and notices later system deni
   expect(await getFlowSetup()).toMatchObject({ microphone: 'granted' });
   mock.microphoneStatus = 'denied';
   expect(await getFlowSetup()).toMatchObject({ microphone: 'denied' });
+});
+
+it.each(['', '{"onboardingDismissed":', 'null', '{"onboardingDismissed":"yes"}'])(
+  'restarts setup when its saved file is damaged (%j)',
+  async (contents) => {
+    const file = path.join(mock.directory, 'flow-setup.json');
+    await writeFile(file, contents);
+    expect(await getFlowSetup()).toMatchObject({ onboardingDismissed: false });
+    expect(await dismissFlowOnboarding()).toMatchObject({ onboardingDismissed: true });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ onboardingDismissed: true });
+  },
+);
+
+it('opens only the known privacy panes for the current platform', async () => {
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
+  await openFlowPrivacySettings('microphone');
+  expect(mock.openExternal).toHaveBeenLastCalledWith(expect.stringContaining('Privacy_Microphone'));
+  platform.mockReturnValue('win32');
+  await openFlowPrivacySettings('microphone');
+  expect(mock.openExternal).toHaveBeenLastCalledWith('ms-settings:privacy-microphone');
+  mock.openExternal.mockClear();
+  await expect(openFlowPrivacySettings('accessibility')).rejects.toThrow('unavailable');
+  await expect(openFlowPrivacySettings('https://example.com' as 'microphone')).rejects.toThrow('unavailable');
+  await expect(openFlowPrivacySettings('constructor' as 'microphone')).rejects.toThrow('unavailable');
+  expect(mock.openExternal).not.toHaveBeenCalled();
 });
