@@ -6,7 +6,7 @@ Notetaker is planned as bot-free meeting capture on the user's computer. It will
 
 ## Starter template
 
-The desktop screen shows a truthful empty state and future workflow. Recording is unavailable; the starter does not request microphone or screen access, store audio, or generate notes. The site shows a labeled illustration.
+The desktop screen shows a truthful empty state and future workflow. Recording is unavailable and has no button; the starter does not request microphone or screen access, store audio, or generate notes. The site shows a labeled illustration.
 
 ## Future flow and boundaries
 

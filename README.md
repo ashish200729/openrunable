@@ -32,7 +32,7 @@ The old PostgreSQL settings table was never connected to a product screen and is
 
 ## Provider settings
 
-Open **Providers** in the desktop sidebar. The overview shows language and transcription provider cards. Each card opens its own setup page with connection status, model discovery, manual model entry, a default choice, and a test action. Presets cover OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, Ollama, and Deepgram where their APIs support the relevant capability. Custom endpoints support the OpenAI-compatible format and must expose a working model list. Remote custom URLs require HTTPS; localhost may use HTTP.
+Open **Providers** in the desktop sidebar. The overview shows language and transcription provider cards. Connected providers are listed first, with the rest available to connect. Each opens its own page to save a key, choose or enter a model, run a test, and set the default. Presets cover OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, Ollama, and Deepgram where their APIs support the relevant capability. Custom endpoints support the OpenAI-compatible format and must expose a working model list. Remote custom URLs require HTTPS; localhost may use HTTP.
 
 Save first checks provider access and loads a compatible model list. Invalid keys and failed endpoints are not saved, and a failed edit preserves the previous connection. Older saved profiles remain marked **Needs verification** until checked. Keys are encrypted in Electron main using the operating system's key store and stored as ciphertext in SQLite. They are never returned through preload. If secure key storage is unavailable, saving a key fails rather than falling back to plaintext. On macOS, a consistently signed app is needed for stable Keychain behavior across updates. A language-model test sends a short prompt and may incur a provider charge; a transcription test sends only the audio file the user explicitly chooses. Test output and audio are not stored.
 
@@ -50,13 +50,13 @@ npm run build
 npm run package:desktop
 ```
 
-`npm run build` creates a packaged desktop application for the current OS and a static site in `apps/site/out`. `npm run package:desktop` asks Electron Forge to create the current OS installer/archive. Signing and notarization are not configured in this starter.
+`npm run build` creates a packaged desktop application for the current OS and a static site in `apps/site/out`. `npm run package:desktop` asks Electron Forge to create the current OS installer/archive. The app icon comes from `apps/desktop/assets`. Signing and notarization are not configured in this starter.
 
 ## Repository map
 
 | Area | Responsibility |
 | --- | --- |
-| `apps/desktop` | Electron main/preload processes and three React screen templates |
+| `apps/desktop` | Electron main/preload processes and React screens |
 | `apps/site` | Statically exported landing page for the three products |
 | `packages/ui` | Shared shadcn-style components and one Tailwind theme |
 | `packages/contracts` | Minimal typed desktop IPC surface |

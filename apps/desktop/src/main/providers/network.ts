@@ -195,7 +195,7 @@ export class ProviderNetwork {
       if (error instanceof ProviderError) throw error;
       if (signal.aborted) throw new ProviderError('The provider took too long to respond. Try again');
       throw new ProviderError(isLoopback(url)
-        ? 'Nothing is answering at this address. Check that the local server is running'
+        ? 'Could not connect to this address. Check the URL and that the local server is running'
         : 'Could not reach the provider. Check the URL and network connection');
     }
     try {
