@@ -22,7 +22,7 @@ export function NotetakerScreen({ model, onOpenProviders }: { model: DefaultMode
       </div>
       <TranscriptionModelRow model={model} onOpenProviders={onOpenProviders} />
       <h2 className="mt-10 text-[15px] font-semibold leading-6">How it will work</h2>
-      <ol className="mt-3 grid grid-cols-3 gap-6 border-t border-border pt-4">
+      <ol className="mt-3 grid gap-6 min-[720px]:grid-cols-3 border-t border-border pt-4">
         {planned.map(({ title, body }) => (
           <li key={title}>
             <p className="text-sm font-medium leading-5">{title}</p>

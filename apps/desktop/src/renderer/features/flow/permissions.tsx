@@ -20,19 +20,25 @@ export function permissionStep(pane: FlowPrivacyPane, value: FlowPermission, pro
   return 'request';
 }
 
-export function permissionHelp(pane: FlowPrivacyPane, value: FlowPermission, prompted: boolean): string {
+export function permissionHelp(pane: FlowPrivacyPane, state: FlowSetupState, prompted: boolean): string {
+  const value = state[pane];
   const { name, reason } = permissionInfo[pane];
   if (value === 'restricted') return `${name} access is managed by your organization. Ask your administrator to allow it.`;
+  if (value === 'denied' && state.platform === 'win32')
+    return `${name} access is turned off. In Windows settings, let desktop apps use your microphone.`;
   if (value === 'denied') return `${name} access is turned off. Turn it on for OpenRunable in system settings.`;
   if (pane === 'accessibility' && prompted && !isReady(value)) return 'Waiting for you to turn on OpenRunable in System Settings.';
   return reason;
 }
 
-export function IssueNotice({ issue, onOpenSettings, className }: {
+/** Hidden once the permission itself says to open system settings, which would repeat it. */
+export function IssueNotice({ issue, step, onOpenSettings, className }: {
   issue: PermissionIssue;
+  step: PermissionStep | undefined;
   onOpenSettings: (pane: FlowPrivacyPane) => Promise<void>;
   className?: string;
 }) {
+  if (issue.offerSettings && step === 'settings') return null;
   return (
     <Notice tone="error" className={className}>
       {issue.message}
@@ -45,7 +51,8 @@ export function IssueNotice({ issue, onOpenSettings, className }: {
   );
 }
 
-function PermissionRow({ pane, value, setup }: { pane: FlowPrivacyPane; value: FlowPermission; setup: FlowSetup }) {
+function PermissionRow({ pane, state, setup }: { pane: FlowPrivacyPane; state: FlowSetupState; setup: FlowSetup }) {
+  const value = state[pane];
   const { name, icon: Icon } = permissionInfo[pane];
   const step = permissionStep(pane, value, setup.prompted);
   const pending = setup.requesting === pane;
@@ -55,7 +62,7 @@ function PermissionRow({ pane, value, setup }: { pane: FlowPrivacyPane; value: F
         <Icon className="size-[18px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold leading-5">{name}</p>
-          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{permissionHelp(pane, value, setup.prompted)}</p>
+          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{permissionHelp(pane, state, setup.prompted)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {step === 'ready' && <Badge variant="success"><Check className="size-3" aria-hidden="true" />Allowed</Badge>}
@@ -80,7 +87,7 @@ function PermissionRow({ pane, value, setup }: { pane: FlowPrivacyPane; value: F
           )}
         </div>
       </div>
-      {!setup.dialogOpen && setup.issue?.pane === pane && <IssueNotice issue={setup.issue} onOpenSettings={setup.openSettings} className="mt-3" />}
+      {!setup.dialogOpen && setup.issue?.pane === pane && <IssueNotice issue={setup.issue} step={step} onOpenSettings={setup.openSettings} className="mt-3" />}
     </li>
   );
 }
@@ -88,7 +95,7 @@ function PermissionRow({ pane, value, setup }: { pane: FlowPrivacyPane; value: F
 export function PermissionRows({ state, setup }: { state: FlowSetupState; setup: FlowSetup }) {
   return (
     <ul>
-      {requiredPermissions(state).map((pane) => <PermissionRow key={pane} pane={pane} value={state[pane]} setup={setup} />)}
+      {requiredPermissions(state).map((pane) => <PermissionRow key={pane} pane={pane} state={state} setup={setup} />)}
     </ul>
   );
 }

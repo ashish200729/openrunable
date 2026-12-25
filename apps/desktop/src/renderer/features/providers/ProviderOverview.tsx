@@ -11,7 +11,7 @@ import { Notice } from '@openrunable/ui/notice';
 import { CapabilityTabs, capabilityPanelId, capabilityTabId } from './CapabilityTabs';
 import { ProviderLogo } from './ProviderLogo';
 import { scrollToTop } from './scroll';
-import { ActionButton } from './SettingsCard';
+import { ActionButton, type ActionResult } from './SettingsCard';
 
 export const rowId = {
   connected: (profileId: string) => `provider-connection-${profileId}`,
@@ -25,10 +25,10 @@ interface ProviderOverviewProps {
   onCapabilityChange: (capability: ProviderCapability) => void;
   data: { catalog: ProviderCatalogItem[]; profiles: ProviderProfile[] } | null;
   failed: boolean;
-  /** The connection that was just removed, confirmed once above the lists. */
-  removedName: string | null;
+  /** What happened to a connection whose page is no longer open. */
+  notice: ActionResult | null;
   returnTo: string[];
-  onRetry: () => Promise<boolean>;
+  onRetry: () => Promise<unknown>;
   onOpen: OpenProvider;
 }
 
@@ -37,7 +37,7 @@ export function ProviderOverview({
   onCapabilityChange,
   data,
   failed,
-  removedName,
+  notice,
   returnTo,
   onRetry,
   onOpen,
@@ -69,7 +69,7 @@ export function ProviderOverview({
       </h1>
       <p className="mt-1 flex items-center gap-1.5 text-xs leading-5 text-muted-foreground">
         <LockKeyhole className="size-3.5" aria-hidden="true" />
-        API keys are encrypted and stay on this computer.
+        API keys are encrypted on this computer and sent only to their provider.
       </p>
 
       <div className="mt-6">
@@ -85,11 +85,7 @@ export function ProviderOverview({
 
       <div id={capabilityPanelId} role="tabpanel" aria-labelledby={capabilityTabId(capability)}>
         {failed && <LoadFailure hasData={data !== null} onRetry={retry} />}
-        {removedName && (
-          <Notice tone="success" className="mt-6">
-            {removedName} was removed from this computer.
-          </Notice>
-        )}
+        {notice && <Notice tone={notice.tone} className="mt-6">{notice.message}</Notice>}
         {data
           ? <ProviderLists capability={capability} onOpen={onOpen} {...data} />
           : !failed && <OverviewSkeleton />}
@@ -172,14 +168,14 @@ function ProviderLists({ capability, catalog, profiles, onOpen }: ProviderListsP
       </ListSection>
 
       <ListSection id="available" title="Available">
-        <ul className="grid grid-cols-2 gap-2">
+        <ul className="grid gap-2 min-[720px]:grid-cols-2">
           {available.map((provider) => (
             <li key={provider.id}>
               <AvailableRow provider={provider} onOpen={() => onOpen(provider)} />
             </li>
           ))}
           {custom && (
-            <li className="col-span-2">
+            <li className="min-[720px]:col-span-2">
               <AvailableRow provider={custom} onOpen={() => onOpen(custom)} />
             </li>
           )}
@@ -219,15 +215,17 @@ function ConnectedRow({ provider, profile, onOpen }: ConnectedRowProps) {
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate text-sm font-semibold leading-5">{profile.name}</span>
           {profile.name !== provider.name && (
-            <span className="shrink-0 text-xs text-muted-foreground">{provider.name}</span>
+            <span className="shrink-0 text-xs max-[719px]:hidden text-muted-foreground">{provider.name}</span>
           )}
         </span>
         <span className="block truncate text-xs leading-5 text-muted-foreground">
           {model?.name ?? profile.selectedModel ?? 'Choose a model'}
         </span>
       </span>
-      {profile.isDefault && <Badge>Default</Badge>}
-      <ConnectionStatus verified={profile.verifiedAt !== null} />
+      <span className="flex shrink-0 flex-col items-end gap-1 min-[720px]:flex-row min-[720px]:items-center min-[720px]:gap-3">
+        {profile.isDefault && <Badge>Default</Badge>}
+        <ConnectionStatus verified={profile.verifiedAt !== null} />
+      </span>
       <ChevronRight
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
@@ -246,7 +244,7 @@ function ConnectionStatus({ verified }: { verified: boolean }) {
       )}
     >
       <Icon className="size-3.5" aria-hidden="true" />
-      {verified ? 'Verified' : 'Needs verification'}
+      <span className="max-[719px]:sr-only">{verified ? 'Verified' : 'Needs verification'}</span>
     </span>
   );
 }
@@ -296,7 +294,7 @@ function OverviewSkeleton() {
           <SkeletonRow className="h-[60px] px-4" />
         </div>
         <SkeletonHeading />
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2 min-[720px]:grid-cols-2">
           {Array.from({ length: 12 }, (_, index) => (
             <SkeletonRow key={index} className="h-14 rounded-lg border border-border bg-card px-3.5" />
           ))}

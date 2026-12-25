@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleCheck, Settings2 } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import type { FlowSetupState } from '@openrunable/contracts/desktop';
@@ -59,6 +59,14 @@ export function FlowScreen({ model, onOpenProviders }: { model: DefaultModel; on
   const title = useRef<HTMLHeadingElement>(null);
   const { state } = setup;
 
+  // Granting a permission removes the button that asked for it, and closing setup can have nowhere to return to.
+  const occupied = setup.requesting !== null || setup.dialogOpen;
+  const wasOccupied = useRef(occupied);
+  useEffect(() => {
+    if (wasOccupied.current && !occupied && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+    wasOccupied.current = occupied;
+  }, [occupied]);
+
   function show(next: typeof view) {
     flushSync(() => setView(next));
     title.current?.focus({ preventScroll: true });
@@ -87,7 +95,7 @@ export function FlowScreen({ model, onOpenProviders }: { model: DefaultModel; on
           </h1>
           {view === 'dashboard' && (
             <p className="mt-1.5 max-w-[560px] text-sm leading-6 text-muted-foreground">
-              Speak, and have the words typed where you are working. Dictation is not available yet, but you can get ready for it here.
+              Speak, and have the words typed where you are working. Dictation is not available yet{state?.platform === 'unsupported' ? '.' : ', but you can get ready for it here.'}
             </p>
           )}
         </div>
@@ -102,7 +110,7 @@ export function FlowScreen({ model, onOpenProviders }: { model: DefaultModel; on
             <TranscriptionModelRow model={model} onOpenProviders={onOpenProviders} />
           </div>
           <h2 className="mt-10 text-[15px] font-semibold leading-6">How it will work</h2>
-          <ol className="mt-3 grid grid-cols-3 gap-6 border-t border-border pt-4">
+          <ol className="mt-3 grid gap-6 min-[720px]:grid-cols-3 border-t border-border pt-4">
             {planned.map(({ title: name, body }) => (
               <li key={name}>
                 <p className="text-sm font-medium leading-5">{name}</p>

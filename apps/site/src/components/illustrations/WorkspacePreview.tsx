@@ -96,7 +96,7 @@ export function WorkspacePreview({ className }: { className?: string }) {
               <div key={name} className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
                 <RowIcon icon={icon} />
                 <p className="min-w-0 flex-1 truncate text-[13px] font-semibold sm:text-sm">{name}</p>
-                <span className="text-xs text-muted-foreground">Set up</span>
+                <span className="text-xs text-muted-foreground">Connect</span>
                 <ChevronRight className="hidden size-4 text-muted-foreground sm:block" />
               </div>
             ))}

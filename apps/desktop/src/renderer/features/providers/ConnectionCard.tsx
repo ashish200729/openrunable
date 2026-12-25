@@ -14,8 +14,8 @@ import { ActionButton, SettingsCard, type ActionResult } from './SettingsCard';
 const connectionCardId = 'provider-connection';
 
 /** The first input, or the Connect button for a provider that needs no input. */
-export function focusFirstField() {
-  document.querySelector<HTMLElement>(`#${connectionCardId} :is(input, [type="submit"])`)?.focus();
+export function focusFirstField(page: HTMLElement | null) {
+  page?.querySelector<HTMLElement>(`#${connectionCardId} :is(input, [type="submit"])`)?.focus();
 }
 
 interface ConnectionCardProps {
@@ -44,7 +44,7 @@ export function ConnectionCard({
   const formRef = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<DraftErrors>({});
   const custom = provider.id === 'custom';
-  const { dirty, usesKey, needsKey } = draftState;
+  const { dirty, usesKey, needsKey, clearsModel } = draftState;
   const canSave = dirty || !profile?.verifiedAt;
 
   function change(field: keyof ConnectionDraft, value: string) {
@@ -108,7 +108,13 @@ export function ConnectionCard({
         {!custom && (
           <QuietDetails endpoint={provider.baseUrl ?? ''} name={draft.name} nameField={nameField} />
         )}
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-4">
+          {clearsModel && (
+            <p className="min-w-0 flex-1 text-xs leading-5 text-muted-foreground">
+              Saving clears the chosen model, because this endpoint may not offer it.
+              {profile?.isDefault && ' Another connection may become the default.'}
+            </p>
+          )}
           <ActionButton
             type="submit"
             variant={canSave ? 'default' : 'outline'}
@@ -136,7 +142,7 @@ function connectionDescription(provider: ProviderCatalogItem, usesKey: boolean):
 function keyHint(profile: ProviderProfile | undefined, needsKey: boolean): string | undefined {
   if (!profile?.hasKey) return undefined;
   return needsKey
-    ? 'The stored key belongs to the previous endpoint. Enter a key for this one, then choose a model again.'
+    ? 'The stored key belongs to the previous endpoint. Enter a key for this one.'
     : 'A key is stored. Leave this blank to keep it.';
 }
 

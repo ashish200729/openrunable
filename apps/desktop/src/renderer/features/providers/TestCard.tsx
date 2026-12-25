@@ -36,7 +36,7 @@ export function TestCard({
   const blocker = testBlocker(profile, accessChanged);
 
   if (blocker) {
-    return <SettingsCard id={testCardId} title="Test" description={blocker} />;
+    return <SettingsCard id={testCardId} title="Test" description={blocker} result={result} />;
   }
 
   function changeAudio(file: File | null) {

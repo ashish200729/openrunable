@@ -19,7 +19,8 @@ export function useProviders() {
   const issued = useRef(0);
   const applied = useRef(0);
 
-  const reload = useCallback(async (): Promise<boolean> => {
+  /** Resolves to the saved connections, or null when they could not be read. */
+  const reload = useCallback(async (): Promise<ProviderProfile[] | null> => {
     const request = ++issued.current;
     try {
       const [catalog, profiles] = await Promise.all([
@@ -30,10 +31,10 @@ export function useProviders() {
         applied.current = request;
         setState({ data: { catalog, profiles }, failed: false });
       }
-      return true;
+      return profiles;
     } catch {
       if (request > applied.current) setState((current) => ({ ...current, failed: true }));
-      return false;
+      return null;
     }
   }, []);
 
@@ -66,3 +67,5 @@ export function useProviders() {
 
   return { ...state, reload, store, forget };
 }
+
+export type Providers = ReturnType<typeof useProviders>;

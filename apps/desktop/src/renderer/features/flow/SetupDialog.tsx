@@ -8,7 +8,7 @@ import { isReady, requiredPermissions, type FlowSetup } from './useFlowSetup';
 
 function introduction(pane: FlowPrivacyPane, state: FlowSetupState, prompted: boolean): string {
   const step = permissionStep(pane, state[pane], prompted);
-  if (step === 'managed' || step === 'settings') return permissionHelp(pane, state[pane], prompted);
+  if (step === 'managed' || step === 'settings') return permissionHelp(pane, state, prompted);
   if (pane === 'accessibility')
     return 'Flow will need this to type into the app you are using. macOS asks you to turn on OpenRunable in System Settings, and this window updates when you do.';
   if (state.platform === 'win32')
@@ -64,7 +64,7 @@ export function SetupDialog({ state, setup }: { state: FlowSetupState; setup: Fl
           {pane ? introduction(pane, state, setup.prompted) : 'Setup is finished. Dictation is not available yet, and you can change these permissions in system settings at any time.'}
         </p>
       </div>
-      {setup.issue && setup.issue.pane === pane && <IssueNotice issue={setup.issue} onOpenSettings={setup.openSettings} className="mt-4" />}
+      {setup.issue && setup.issue.pane === pane && <IssueNotice issue={setup.issue} step={step} onOpenSettings={setup.openSettings} className="mt-4" />}
       {setup.dismissal === 'failed' && (
         <Notice tone="error" className="mt-4">Your choice could not be saved. You can close this window, but it may open again next time.</Notice>
       )}

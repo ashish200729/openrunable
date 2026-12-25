@@ -218,6 +218,24 @@ it('explains a locked key store without telling the user to replace a good key',
   connection.close();
 });
 
+it('stops treating a connection as verified once its key is rejected', async () => {
+  const { connection } = database();
+  let status = 200;
+  const service = new ProviderService(connection, cipher, new ProviderNetwork((async () =>
+    Response.json({ data: [{ id: 'model-a' }] }, { status })) as typeof fetch));
+  const { id } = await service.save({ preset: 'groq', capability: 'language', name: 'Groq', apiKey: 'key', selectedModel: 'model-a' });
+  status = 503;
+  await expect(service.refreshModels(id)).rejects.toThrow('unavailable');
+  expect(service.list()[0]).toMatchObject({ isDefault: true, verifiedAt: expect.any(Number) as number });
+  status = 401;
+  await expect(service.testLanguage(id)).rejects.toThrow('rejected this API key');
+  expect(service.list()[0]).toMatchObject({ isDefault: false, verifiedAt: null, hasKey: true, selectedModel: 'model-a' });
+  status = 200;
+  await service.refreshModels(id);
+  expect(service.list()[0]).toMatchObject({ isDefault: true, verifiedAt: expect.any(Number) as number });
+  connection.close();
+});
+
 it('refuses the constant fallback key that Linux uses without a keyring', async () => {
   const { connection } = database();
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');

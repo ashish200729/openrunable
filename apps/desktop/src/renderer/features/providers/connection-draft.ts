@@ -23,6 +23,8 @@ export interface DraftState {
   usesKey: boolean;
   /** The stored key, if any, cannot be reused for these details. */
   needsKey: boolean;
+  /** The main process drops the chosen model when the endpoint changes. */
+  clearsModel: boolean;
 }
 
 export function draftFor(provider: ProviderCatalogItem, profile?: ProviderProfile): ConnectionDraft {
@@ -60,6 +62,7 @@ export function inspectDraft(
     accessChanged,
     usesKey,
     needsKey: usesKey && (!profile?.hasKey || endpointChanged),
+    clearsModel: endpointChanged && Boolean(profile?.selectedModel),
   };
 }
 

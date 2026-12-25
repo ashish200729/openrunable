@@ -18,6 +18,15 @@ import type { ActionResult } from './SettingsCard';
 import { TestCard, testCardId } from './TestCard';
 
 type Action = 'save' | 'refresh' | 'select' | 'default' | 'test' | 'remove';
+
+/** The outcome of an action, for whoever shows this connection once its page is gone. */
+export interface Settled {
+  name: string;
+  result: ActionResult | null;
+  /** The user would not otherwise learn of it: a failure, or a test they asked for. */
+  needsAttention: boolean;
+}
+
 type CardName = 'connection' | 'model' | 'test' | 'manage';
 
 /** Where each action reports, which earlier results it makes out of date, and how its failure reads. */
@@ -43,13 +52,17 @@ function modelCount(count: number): string {
 }
 
 interface ProviderDetailProps {
+  /** False while the page only stays mounted for an action to settle. */
+  shown: boolean;
   capability: ProviderCapability;
   provider: ProviderCatalogItem;
   /** Absent until a new connection has been saved. */
   profile?: ProviderProfile;
-  /** Resolves to false when the saved connections could not be read again. */
-  reload: () => Promise<boolean>;
+  /** Resolves to null when the saved connections could not be read again. */
+  reload: () => Promise<ProviderProfile[] | null>;
   onBack: () => void;
+  onStarted: () => void;
+  onSettled: (settled: Settled) => void;
   onStored: (profile: ProviderProfile) => void;
   onRemoved: (profile: ProviderProfile) => void;
 }
@@ -59,17 +72,21 @@ interface ProviderDetailProps {
  * results cannot reach another connection.
  */
 export function ProviderDetail({
+  shown,
   capability,
   provider,
   profile,
   reload,
   onBack,
+  onStarted,
+  onSettled,
   onStored,
   onRemoved,
 }: ProviderDetailProps) {
   const pageRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const runningRef = useRef(false);
+  const lastCard = useRef<CardName | null>(null);
   const [draft, setDraft] = useState<ConnectionDraft>(() => draftFor(provider, profile));
   const [action, setAction] = useState<Action | null>(null);
   const [selecting, setSelecting] = useState<string | null>(null);
@@ -83,16 +100,27 @@ export function ProviderDetail({
   const draftState = inspectDraft(draft, provider, profile);
 
   useEffect(() => {
+    if (!shown) return;
     scrollToTop(pageRef.current);
     titleRef.current?.focus();
     // A new connection starts in its first field instead.
-    if (startsNew) focusFirstField();
-  }, [startsNew]);
+    if (startsNew) focusFirstField(pageRef.current);
+  }, [shown, startsNew]);
 
   useEffect(() => {
-    if (nextStep === 'model') focusModelSearch();
-    if (nextStep) reveal(nextStep === 'model' ? modelCardId : testCardId);
+    if (nextStep === 'model') focusModelSearch(pageRef.current);
+    if (nextStep) reveal(pageRef.current, nextStep === 'model' ? modelCardId : testCardId);
   }, [nextStep]);
+
+  useEffect(() => {
+    if (action !== null || !lastCard.current) return;
+    const card = lastCard.current;
+    lastCard.current = null;
+    // The control that was used can disappear or turn off when it succeeds. Keep the keyboard in its card.
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !focused.matches(':disabled')) return;
+    pageRef.current?.querySelector<HTMLElement>(`#provider-${card}-title`)?.focus({ preventScroll: true });
+  }, [action]);
 
   /** Runs one action at a time and reports its outcome in the card that started it. */
   async function run(next: Action, work: () => Promise<ActionResult | null>): Promise<boolean> {
@@ -106,17 +134,29 @@ export function ProviderDetail({
         ...(result ? { [card]: result } : {}),
       }));
     };
+    const settled: Settled = {
+      name: profile?.name ?? (draft.name.trim() || provider.name),
+      result: null,
+      needsAttention: next === 'test',
+    };
+    lastCard.current = card;
     setAction(next);
     report(clears, null);
+    onStarted();
     try {
-      report([], await work());
+      settled.result = await work();
       return true;
     } catch (error) {
-      report([], { tone: 'error', message: `${failure} ${messageOf(error)}` });
+      settled.result = { tone: 'error', message: `${failure} ${messageOf(error)}` };
+      settled.needsAttention = true;
+      // A rejected key marks the connection unverified.
+      if (next === 'refresh' || next === 'test') await reload();
       return false;
     } finally {
+      report([], settled.result);
       runningRef.current = false;
       setAction(null);
+      onSettled(settled);
     }
   }
 
@@ -128,13 +168,14 @@ export function ProviderDetail({
       onStored(saved);
       setDraft(draftFor(provider, saved));
       if (!profile) setNextStep('model');
-      if (!(await reload())) return notRefreshed('Connection saved');
+      const profiles = await reload();
+      if (!profiles) return notRefreshed('Connection saved');
       const found = `${modelCount(saved.models.length)} available.`;
       return {
         tone: 'success',
         message: saved.selectedModel
           ? `Connection saved. ${found}`
-          : `Connection saved. ${found} Choose one below.`,
+          : `Connection saved. ${found} Choose one below.${lostDefault(profile, saved, profiles)}`,
       };
     });
   }
@@ -272,6 +313,13 @@ export function ProviderDetail({
       </div>
     </div>
   );
+}
+
+/** Clearing a default connection's model hands the default to another connection. */
+function lostDefault(before: ProviderProfile | undefined, saved: ProviderProfile, profiles: ProviderProfile[]): string {
+  if (!before?.isDefault || saved.isDefault) return '';
+  const next = profiles.find((item) => item.capability === saved.capability && item.isDefault);
+  return next ? ` ${next.name} is now the default.` : ' There is no default until you do.';
 }
 
 function notRefreshed(done: string): ActionResult {

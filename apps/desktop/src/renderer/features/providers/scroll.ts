@@ -3,6 +3,6 @@ export function scrollToTop(page: HTMLElement | null) {
   page?.scrollIntoView?.({ block: 'start' });
 }
 
-export function reveal(cardId: string) {
-  document.getElementById(cardId)?.scrollIntoView?.({ block: 'nearest' });
+export function reveal(page: HTMLElement | null, cardId: string) {
+  page?.querySelector(`#${cardId}`)?.scrollIntoView?.({ block: 'nearest' });
 }

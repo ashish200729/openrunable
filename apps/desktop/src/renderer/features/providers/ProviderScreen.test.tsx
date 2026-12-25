@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,7 +8,16 @@ import type {
   ProviderProfile,
   SaveProviderProfileInput,
 } from '@openrunable/contracts/providers';
-import { ProviderScreen } from './ProviderScreen';
+import { ProviderScreen, type ProviderScreenHandle } from './ProviderScreen';
+import { useProviders } from './useProviders';
+
+/** The screen as the shell uses it: provider data from outside, and links that open a given tab. */
+function Providers({ tab }: { tab?: 'transcription' }) {
+  const providers = useProviders();
+  const screenRef = useRef<ProviderScreenHandle>(null);
+  useEffect(() => { if (tab) screenRef.current?.showOverview(tab); }, [tab]);
+  return <ProviderScreen ref={screenRef} providers={providers} />;
+}
 
 const catalog: ProviderCatalogItem[] = [
   {
@@ -169,7 +179,7 @@ describe('overview', () => {
       customProfile({ selectedModel: null }),
       profile({ id: 'saved-groq', preset: 'groq', name: 'Work account', verifiedAt: null }),
     ];
-    render(<ProviderScreen />);
+    render(<Providers />);
     expect(await row('Connected', /OpenAI.*Model A.*Default.*Verified/)).toBeInTheDocument();
     expect(await row('Connected', /Local models.*Custom endpoint.*Choose a model/)).toBeInTheDocument();
     expect(await row('Connected', /Work account.*Groq.*Needs verification/)).toBeInTheDocument();
@@ -181,7 +191,7 @@ describe('overview', () => {
   it('switches capability with the arrow keys and can start on transcription', async () => {
     const user = userEvent.setup();
     saved = [profile({ capability: 'transcription', name: 'Speech' })];
-    render(<ProviderScreen initialCapability="transcription" />);
+    render(<Providers tab="transcription" />);
     expect(await row('Connected', /Speech/)).toBeInTheDocument();
     const tab = screen.getByRole('tab', { name: 'Transcription 1 connected' });
     expect(tab).toHaveAttribute('aria-selected', 'true');
@@ -194,7 +204,7 @@ describe('overview', () => {
   it('offers a working retry instead of empty lists when loading fails', async () => {
     const user = userEvent.setup();
     bridge.listProviderProfiles.mockRejectedValueOnce(new Error('database is locked'));
-    render(<ProviderScreen />);
+    render(<Providers />);
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
     expect(screen.queryByRole('region', { name: 'Available' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
@@ -205,7 +215,7 @@ describe('overview', () => {
   it('returns to the same tab with focus on the row that was opened', async () => {
     const user = userEvent.setup();
     saved = [profile({ capability: 'transcription' }), customProfile({ capability: 'transcription' })];
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await screen.findByRole('tab', { name: /Transcription/ }));
     await user.click(await row('Connected', /Local models/));
     await user.click(screen.getByRole('button', { name: 'All providers' }));
@@ -217,7 +227,7 @@ describe('overview', () => {
 describe('connecting', () => {
   it('guides a new custom connection from saving to choosing and testing a model', async () => {
     const user = userEvent.setup();
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Available', /Custom endpoint/));
     expect(screen.getByRole('textbox', { name: 'Connection name' })).toHaveFocus();
     await user.type(screen.getByRole('textbox', { name: 'Connection name' }), 'Local models');
@@ -244,7 +254,7 @@ describe('connecting', () => {
 
   it('starts a built-in provider in the key field and can reveal the key', async () => {
     const user = userEvent.setup();
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Available', /^OpenAI/));
     const key = screen.getByLabelText('API key');
     expect(key).toHaveFocus();
@@ -259,7 +269,7 @@ describe('connecting', () => {
     bridge.saveProviderProfile.mockRejectedValueOnce(
       new Error("Error invoking remote method 'providers:save': ProviderError: Secure system key storage is unavailable"),
     );
-    render(<ProviderScreen initialCapability="transcription" />);
+    render(<Providers tab="transcription" />);
     await user.click(await row('Available', /^OpenAI/));
     await user.type(screen.getByLabelText('API key'), 'sk-test');
     await user.click(screen.getByRole('button', { name: 'Connect' }));
@@ -273,7 +283,7 @@ describe('connecting', () => {
 
   it('reports a successful save accurately when reloading the page fails afterward', async () => {
     const user = userEvent.setup();
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Available', /^OpenAI/));
     await user.type(screen.getByLabelText('API key'), 'sk-test');
     bridge.listProviderProfiles.mockRejectedValueOnce(new Error('Reload failed'));
@@ -288,7 +298,7 @@ describe('connecting', () => {
 
   it('explains a missing or invalid field without calling the provider', async () => {
     const user = userEvent.setup();
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Available', /Custom endpoint/));
     const name = screen.getByRole('textbox', { name: 'Connection name' });
     await user.type(name, '   ');
@@ -303,7 +313,7 @@ describe('connecting', () => {
 
   it('does not send a typed key once authentication is switched off', async () => {
     const user = userEvent.setup();
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Available', /Custom endpoint/));
     await user.type(screen.getByRole('textbox', { name: 'Connection name' }), 'Local');
     await user.type(screen.getByRole('textbox', { name: 'Base URL' }), 'http://127.0.0.1:4103/v1');
@@ -319,7 +329,7 @@ describe('a saved connection', () => {
   it('asks for a new key when the endpoint changes', async () => {
     const user = userEvent.setup();
     saved = [customProfile()];
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /Local models/));
     const save = screen.getByRole('button', { name: 'Save changes' });
     const url = screen.getByRole('textbox', { name: 'Base URL' });
@@ -344,7 +354,7 @@ describe('a saved connection', () => {
   it('can verify an unverified connection without any edit', async () => {
     const user = userEvent.setup();
     saved = [profile({ verifiedAt: null })];
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /Needs verification/));
     await user.click(screen.getByRole('button', { name: 'Verify connection' }));
     expect(await screen.findByText('Verified')).toBeInTheDocument();
@@ -356,7 +366,7 @@ describe('a saved connection', () => {
     saved = [profile({ verifiedAt: 1 })];
     const refresh = deferred<ProviderModel[]>();
     bridge.refreshProviderModels.mockReturnValueOnce(refresh.promise);
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /^OpenAI/));
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(screen.getByRole('button', { name: 'Refreshing…' })).toBeInTheDocument();
@@ -373,7 +383,7 @@ describe('a saved connection', () => {
     saved = [profile(), customProfile()];
     const slowTest = deferred<{ message: string; output: string }>();
     bridge.testLanguageProvider.mockReturnValueOnce(slowTest.promise);
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /^OpenAI/));
     await user.click(screen.getByRole('button', { name: 'Send test' }));
     await user.click(screen.getByRole('button', { name: 'All providers' }));
@@ -391,7 +401,7 @@ describe('a saved connection', () => {
       await check.promise;
       return save(input);
     });
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Available', /^OpenAI/));
     await user.type(screen.getByLabelText('API key'), 'sk-test');
     await user.click(screen.getByRole('button', { name: 'Connect' }));
@@ -407,7 +417,7 @@ describe('a saved connection', () => {
   it('drops an old test response when the model changes', async () => {
     const user = userEvent.setup();
     saved = [profile()];
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /^OpenAI/));
     await user.click(screen.getByRole('button', { name: 'Send test' }));
     expect(await screen.findByText('OK')).toBeInTheDocument();
@@ -419,7 +429,7 @@ describe('a saved connection', () => {
   it('removes a connection only after confirmation and says so', async () => {
     const user = userEvent.setup();
     saved = [profile()];
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /^OpenAI/));
     await user.click(screen.getByRole('button', { name: 'Remove…' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Remove OpenAI?' }));
@@ -434,7 +444,7 @@ describe('a saved connection', () => {
     const user = userEvent.setup();
     saved = [profile()];
     bridge.deleteProviderProfile.mockRejectedValueOnce(new Error('The database is busy'));
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /^OpenAI/));
     await user.click(screen.getByRole('button', { name: 'Remove…' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
@@ -454,7 +464,7 @@ describe('choosing a model', () => {
   it('reaches every model in a long catalog', async () => {
     const user = userEvent.setup();
     saved = [profile({ models: manyModels, selectedModel: 'model-140' })];
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /^OpenAI/));
     const rows = screen.getAllByRole('radio');
     expect(rows).toHaveLength(150);
@@ -469,7 +479,7 @@ describe('choosing a model', () => {
   it('moves focus with the arrow keys and saves only on Enter', async () => {
     const user = userEvent.setup();
     saved = [profile()];
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /^OpenAI/));
     screen.getByRole('radio', { name: /Model A/ }).focus();
     await user.keyboard('{Enter}');
@@ -483,7 +493,7 @@ describe('choosing a model', () => {
   it('accepts a model ID the provider does not list and shows it first', async () => {
     const user = userEvent.setup();
     saved = [profile()];
-    render(<ProviderScreen />);
+    render(<Providers />);
     await user.click(await row('Connected', /^OpenAI/));
     await user.type(screen.getByRole('searchbox'), 'model-preview');
     await user.click(await screen.findByRole('button', { name: 'Use “model-preview” as the model ID' }));
@@ -498,7 +508,7 @@ describe('testing transcription', () => {
   it('rejects files the provider cannot take, then sends the chosen one', async () => {
     const user = userEvent.setup({ applyAccept: false });
     saved = [profile({ capability: 'transcription' })];
-    render(<ProviderScreen initialCapability="transcription" />);
+    render(<Providers tab="transcription" />);
     await user.click(await row('Connected', /^OpenAI/));
     const input = screen.getByLabelText('Audio file');
     const send = screen.getByRole('button', { name: 'Transcribe file' });
@@ -528,4 +538,109 @@ describe('testing transcription', () => {
     expect(send).toBeDisabled();
     expect(screen.queryByText('Hello there')).not.toBeInTheDocument();
   });
+});
+
+describe('work that outlives its page', () => {
+  it('reports a failed save on the overview after the user has left', async () => {
+    const user = userEvent.setup();
+    const pending = deferred<ProviderProfile>();
+    bridge.saveProviderProfile.mockReturnValueOnce(pending.promise);
+    render(<Providers />);
+    await user.click(await row('Available', /Groq/));
+    await user.type(screen.getByLabelText('API key'), 'wrong{Enter}');
+    await user.click(screen.getByRole('button', { name: 'All providers' }));
+    await act(async () => pending.reject(new Error('The provider rejected this API key')));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Groq: Not saved. The provider rejected this API key.');
+  });
+
+  it('returns to a running test instead of sending a second one', async () => {
+    const user = userEvent.setup();
+    saved = [profile({ isDefault: true })];
+    const pending = deferred<{ message: string; output: string }>();
+    bridge.testLanguageProvider.mockReturnValueOnce(pending.promise);
+    render(<Providers />);
+    await user.click(await row('Connected', /OpenAI/));
+    await user.click(screen.getByRole('button', { name: 'Send test' }));
+    await user.click(screen.getByRole('button', { name: 'All providers' }));
+    await user.click(await row('Connected', /OpenAI/));
+    await user.click(screen.getByRole('button', { name: 'Sending…' }));
+    await act(async () => pending.resolve({ message: 'Model responded successfully', output: 'Late answer' }));
+    expect(await screen.findByText('Late answer')).toBeInTheDocument();
+    expect(bridge.testLanguageProvider).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the default connection', () => {
+  const pair = () => [profile({ isDefault: true }), customProfile()];
+  const passDefaultToCustom = () => {
+    saved = saved.map((item) => ({ ...item, isDefault: item.id === 'saved-custom' }));
+  };
+
+  it('names the next default when the current one is removed', async () => {
+    const user = userEvent.setup();
+    saved = pair();
+    bridge.deleteProviderProfile.mockImplementationOnce(async (id) => {
+      saved = saved.filter((item) => item.id !== id);
+      passDefaultToCustom();
+    });
+    render(<Providers />);
+    await user.click(await row('Connected', /OpenAI/));
+    await user.click(screen.getByRole('button', { name: 'Remove…' }));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('OpenAI was removed. Local models is now the default.')).toBeInTheDocument();
+  });
+
+  it('warns before an endpoint change clears the model, then names the next default', async () => {
+    const user = userEvent.setup();
+    saved = [customProfile({ isDefault: true, authMode: 'none', hasKey: false }), profile()];
+    bridge.saveProviderProfile.mockImplementationOnce(async () => {
+      const changed = { ...saved[0]!, baseUrl: 'http://127.0.0.1:5000/v1', selectedModel: null, isDefault: false };
+      saved = [changed, { ...saved[1]!, isDefault: true }];
+      return changed;
+    });
+    render(<Providers />);
+    await user.click(await row('Connected', /Local models/));
+    const url = screen.getByRole('textbox', { name: 'Base URL' });
+    await user.clear(url);
+    await user.type(url, 'http://127.0.0.1:5000/v1');
+    expect(screen.getByText(/Saving clears the chosen model/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/OpenAI is now the default/)).toBeInTheDocument();
+  });
+
+  it('keeps keyboard focus in the card when its button disappears', async () => {
+    const user = userEvent.setup();
+    saved = [profile(), customProfile({ isDefault: true })];
+    render(<Providers />);
+    await user.click(await row('Connected', /OpenAI/));
+    await user.click(screen.getByRole('button', { name: 'Make default' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Default' })).toHaveFocus());
+  });
+});
+
+it('shows a rejected key as unverified and still says why the check failed', async () => {
+  const user = userEvent.setup();
+  saved = [profile({ isDefault: true })];
+  bridge.refreshProviderModels.mockImplementationOnce(async () => {
+    saved = [profile({ verifiedAt: null })];
+    throw new Error('The provider rejected this API key');
+  });
+  render(<Providers />);
+  await user.click(await row('Connected', /OpenAI/));
+  await user.click(screen.getByRole('button', { name: 'Refresh' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Models not refreshed. The provider rejected this API key.');
+  expect(screen.getByText('Needs verification')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Verify connection' })).toBeEnabled();
+});
+
+it('chooses a model with Enter only when the search asks for one', async () => {
+  const user = userEvent.setup();
+  saved = [profile({ selectedModel: null })];
+  render(<Providers />);
+  await user.click(await row('Connected', /OpenAI/));
+  const search = screen.getByRole('searchbox');
+  await user.type(search, '{Enter}{Enter}');
+  expect(bridge.selectProviderModel).not.toHaveBeenCalled();
+  await user.type(search, 'my-own-model{Enter}');
+  await waitFor(() => expect(bridge.selectProviderModel).toHaveBeenCalledWith('saved-openai', 'my-own-model'));
 });

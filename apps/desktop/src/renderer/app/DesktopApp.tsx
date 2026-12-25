@@ -3,13 +3,15 @@ import { AudioLines, MessageCircle, NotebookText, PanelLeftClose, PanelLeftOpen,
 import { Brand } from '@openrunable/ui/brand';
 import { Button } from '@openrunable/ui/button';
 import { cn } from '@openrunable/ui/lib/utils';
-import type { ProviderCapability, ProviderProfile } from '@openrunable/contracts/providers';
+import type { ProviderCapability } from '@openrunable/contracts/providers';
 import { ChatScreen } from '../features/chat/ChatScreen';
 import { FlowScreen } from '../features/flow/FlowScreen';
 import { NotetakerScreen } from '../features/notetaker/NotetakerScreen';
-import { ProviderScreen } from '../features/providers/ProviderScreen';
+import { ProviderScreen, type ProviderScreenHandle } from '../features/providers/ProviderScreen';
+import { useProviders } from '../features/providers/useProviders';
 import { findDefaultModel } from './DefaultModel';
 import { ErrorBoundary } from './ErrorBoundary';
+import { useNarrowWindow } from './useNarrowWindow';
 
 type Feature = 'chat' | 'flow' | 'notetaker' | 'providers';
 
@@ -58,12 +60,18 @@ function NavItem({ label, icon: Icon, hint, active, collapsed, onClick }: {
 
 export function DesktopApp() {
   const [feature, setFeature] = useState<Feature>('chat');
-  const [providerCapability, setProviderCapability] = useState<ProviderCapability>();
-  const [collapsed, setCollapsed] = useState(readCollapsed);
+  /** Choosing the current section again starts it over. */
+  const [reselected, setReselected] = useState(0);
+  const [prefersCollapsed, setPrefersCollapsed] = useState(readCollapsed);
+  const narrow = useNarrowWindow();
+  const collapsed = narrow || prefersCollapsed;
   const [version, setVersion] = useState('');
-  const [profiles, setProfiles] = useState<ProviderProfile[] | 'loading' | 'error'>('loading');
+  const providers = useProviders();
+  const profiles = providers.data?.profiles ?? (providers.failed ? 'error' : 'loading');
+  const providerScreen = useRef<ProviderScreenHandle>(null);
   const content = useRef<HTMLElement>(null);
-  const shown = useRef(feature);
+  const screenKey = `${feature}:${reselected}`;
+  const shown = useRef(screenKey);
   const isMac = navigator.userAgent.includes('Macintosh');
   const hint = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
 
@@ -71,34 +79,27 @@ export function DesktopApp() {
     window.openrunable.getAppInfo().then((info) => setVersion(`v${info.version}`), () => undefined);
   }, []);
 
-  useEffect(() => {
-    let current = true;
-    window.openrunable.listProviderProfiles().then(
-      (next) => { if (current) setProfiles(next); },
-      () => { if (current) setProfiles('error'); },
-    );
-    return () => { current = false; };
-  }, [feature]);
-
   useLayoutEffect(() => {
-    if (!content.current || shown.current === feature) return;
-    shown.current = feature;
+    if (!content.current || shown.current === screenKey) return;
+    shown.current = screenKey;
     content.current.scrollTop = 0;
     // A link inside the previous screen is gone now, so give the keyboard a place to continue from.
     if (document.activeElement === document.body) content.current.focus({ preventScroll: true });
-  }, [feature]);
+  }, [screenKey]);
 
   function open(next: Feature, capability?: ProviderCapability) {
-    // Defaults may have changed in Providers; showing the previous one would be briefly wrong.
-    if (feature === 'providers' && next !== 'providers') setProfiles('loading');
-    setProviderCapability(capability);
+    if (providers.failed) void providers.reload();
+    // Coming back to Providers continues where the user left; choosing it again returns to its first page.
+    if (next === 'providers' && (feature === next || capability)) providerScreen.current?.showOverview(capability);
+    if (feature === next) setReselected(reselected + 1);
     setFeature(next);
   }
 
   function toggleSidebar() {
-    setCollapsed(!collapsed);
+    if (narrow) return;
+    setPrefersCollapsed(!prefersCollapsed);
     try {
-      localStorage.setItem(sidebarKey, collapsed ? 'expanded' : 'collapsed');
+      localStorage.setItem(sidebarKey, prefersCollapsed ? 'expanded' : 'collapsed');
     } catch {
       // The sidebar still toggles; only remembering it is lost.
     }
@@ -148,7 +149,7 @@ export function DesktopApp() {
         <div className={cn('shrink-0 [-webkit-app-region:drag]', isMac ? 'h-11' : 'h-2')} />
         <div className={cn('flex shrink-0 [-webkit-app-region:drag]', collapsed ? 'flex-col items-center gap-2 pt-1' : 'h-10 items-center justify-between pl-1.5')}>
           <Brand compact={collapsed} className="gap-2 [&>span]:text-[15px] [&>svg]:size-7" />
-          <Button
+          {!narrow && <Button
             type="button"
             variant="ghost"
             size="icon"
@@ -158,7 +159,7 @@ export function DesktopApp() {
             onClick={toggleSidebar}
           >
             {collapsed ? <PanelLeftOpen strokeWidth={1.8} /> : <PanelLeftClose strokeWidth={1.8} />}
-          </Button>
+          </Button>}
         </div>
         <nav aria-label="Workspace" className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-px pb-2 pt-4">
           <div className="space-y-0.5">
@@ -180,12 +181,15 @@ export function DesktopApp() {
           tabIndex={-1}
           className="min-h-0 flex-1 scrollbar-quiet overflow-y-auto outline-none [scrollbar-gutter:stable] focus-visible:outline-none"
         >
-          <ErrorBoundary key={feature}>
+          <ErrorBoundary key={screenKey}>
             {feature === 'chat' && <ChatScreen model={findDefaultModel(profiles, 'language')} onOpenProviders={() => open('providers', 'language')} />}
             {feature === 'flow' && <FlowScreen model={transcriptionModel} onOpenProviders={openTranscription} />}
             {feature === 'notetaker' && <NotetakerScreen model={transcriptionModel} onOpenProviders={openTranscription} />}
-            {feature === 'providers' && <ProviderScreen initialCapability={providerCapability} />}
           </ErrorBoundary>
+          {/* Stays mounted, so a save or test keeps running and typed changes survive a look at another section. */}
+          <div hidden={feature !== 'providers'}>
+            <ErrorBoundary><ProviderScreen ref={providerScreen} providers={providers} /></ErrorBoundary>
+          </div>
         </main>
       </div>
     </div>

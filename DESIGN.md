@@ -11,7 +11,8 @@ OpenRunable uses one warm, neutral, light-first theme across the desktop app and
 | Background | `#F7F6F2` | Main site and app canvas |
 | Foreground / primary | `#111111` | Text, icons, actions, waveform |
 | Muted foreground | `#6B6B67` | Supporting text |
-| Border / input | `#E5E4DF` | Quiet separation |
+| Border | `#E5E4DF` | Quiet separation |
+| Input | `#918F88` | Form field outlines, at 3:1 contrast |
 | Secondary / muted | `#F0EFEB` | Subtle panels and sidebar |
 | Card / popover | `#FFFFFF` | Elevated content surfaces |
 | Sidebar | `#F3F2EE` | Desktop navigation surface |

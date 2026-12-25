@@ -43,7 +43,7 @@ export function CapabilityTabs({ selected, counts, onSelect }: CapabilityTabsPro
       ref={listRef}
       role="tablist"
       aria-label="Model type"
-      className="inline-flex gap-1 rounded-md bg-secondary p-1"
+      className="inline-flex max-w-full gap-1 rounded-md bg-secondary p-1"
       onKeyDown={moveSelection}
     >
       {tabs.map(({ id, label }) => {

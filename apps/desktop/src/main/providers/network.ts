@@ -6,6 +6,7 @@ type JsonObject = Record<string, unknown>;
 
 /** Only these messages are written for users; everything else is replaced before it leaves main. */
 export class ProviderError extends Error {
+  /** The HTTP status, with every wrong-key response reported as 401 whatever the provider sent. */
   constructor(message: string, readonly status?: number) {
     super(message);
   }
@@ -83,7 +84,7 @@ function credentials(profile: ProviderProfile, key: string | null): Headers {
 function httpError(status: number, body = ''): ProviderError {
   const error = (message: string) => new ProviderError(message, status);
   if (status === 401 || body.includes('API_KEY_INVALID'))
-    return error('The provider rejected this API key or account permissions');
+    return new ProviderError('The provider rejected this API key or account permissions', 401);
   if (status === 402 || status === 412 || body.includes('insufficient_quota'))
     return error('This provider account is out of credit or needs billing set up');
   if (body.includes('FAILED_PRECONDITION'))
@@ -121,7 +122,7 @@ function toModels(profile: ProviderProfile, entries: (JsonObject & ProviderModel
     if (id.length > 200 || /[\r\n\0]/.test(id)) continue;
     unique.set(id, { id, name: name.slice(0, 200).replace(/[\r\n\0]/g, ' ') });
   }
-  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, maximumModels);
+  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).slice(0, maximumModels);
 }
 
 /** One text-generation API style: how to ask, and how to read the answer. */

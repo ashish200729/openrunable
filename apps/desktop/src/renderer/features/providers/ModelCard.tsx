@@ -18,8 +18,8 @@ import { ActionButton, SettingsCard, type ActionResult } from './SettingsCard';
 export const modelCardId = 'provider-model';
 const modelSearchId = 'provider-model-search';
 
-export function focusModelSearch() {
-  document.getElementById(modelSearchId)?.focus();
+export function focusModelSearch(page: HTMLElement | null) {
+  page?.querySelector<HTMLElement>(`#${modelSearchId}`)?.focus();
 }
 
 interface ModelCardProps {
@@ -52,6 +52,7 @@ export function ModelCard({
             ? 'Verify the connection to load its models.'
             : 'Models appear here after you connect.'
         }
+        result={result}
       />
     );
   }
@@ -122,6 +123,7 @@ interface ModelPickerProps {
 
 function ModelPicker({ models, selected, selecting, busy, onSelect }: ModelPickerProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   // The selected model is pinned when the list is (re)built, not on click, so a row never moves from under the pointer.
   const [pinned, setPinned] = useState(selected);
@@ -144,10 +146,18 @@ function ModelPicker({ models, selected, selecting, busy, onSelect }: ModelPicke
     if (!(await onSelect(modelId))) return;
     setSearch('');
     setPinned(modelId);
+    searchRef.current?.focus();
   }
 
   function enterList(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== 'ArrowDown' && event.key !== 'Enter') return;
+    // Saving moves focus here, so a second Enter on Connect must not go on to choose a model.
+    if (event.key === 'Enter' && !query) return;
+    if (event.key === 'Enter' && !visible.length && customId) {
+      event.preventDefault();
+      if (!busy) void chooseCustomId(customId);
+      return;
+    }
     const target = listRef.current?.querySelector<HTMLElement>('[tabindex="0"]');
     if (!target) return;
     event.preventDefault();
@@ -162,6 +172,7 @@ function ModelPicker({ models, selected, selecting, busy, onSelect }: ModelPicke
           className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
         />
         <Input
+          ref={searchRef}
           id={modelSearchId}
           type="search"
           aria-label="Search models or enter a model ID"
@@ -183,7 +194,7 @@ function ModelPicker({ models, selected, selecting, busy, onSelect }: ModelPicke
             aria-label="Clear search"
             onClick={() => {
               changeSearch('');
-              focusModelSearch();
+              searchRef.current?.focus();
             }}
           >
             <X />
@@ -357,7 +368,7 @@ function RadioMark({ checked }: { checked: boolean }) {
       aria-hidden="true"
       className={cn(
         'flex size-4 shrink-0 items-center justify-center rounded-full border',
-        checked ? 'border-primary bg-primary' : 'border-muted-foreground/50',
+        checked ? 'border-primary bg-primary' : 'border-muted-foreground',
       )}
     >
       {checked && <span className="size-1.5 rounded-full bg-primary-foreground" />}

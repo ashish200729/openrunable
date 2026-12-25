@@ -17,7 +17,8 @@ function profile(change: Partial<ProviderProfile>): ProviderProfile {
   };
 }
 
-let bridge: Pick<DesktopBridge, 'getAppInfo' | 'getFlowSetup' | 'listProviderCatalog'> & {
+let bridge: Pick<DesktopBridge, 'getAppInfo' | 'getFlowSetup' | 'listProviderCatalog'>
+  & Partial<Pick<DesktopBridge, 'selectProviderModel' | 'saveProviderProfile'>> & {
   listProviderProfiles: ReturnType<typeof vi.fn<DesktopBridge['listProviderProfiles']>>;
 };
 
@@ -93,20 +94,57 @@ it('still toggles the sidebar when storage is unavailable', async () => {
 
 it('shows the default model for each capability and picks up changes made in Providers', async () => {
   const user = userEvent.setup();
-  bridge.listProviderProfiles.mockResolvedValue([
-    profile({ id: 'other', isDefault: false, models: [{ id: 'gpt', name: 'Not the default' }] }),
-    profile({}),
-    profile({ id: 'two', capability: 'transcription', name: 'Groq', selectedModel: 'whisper', models: [{ id: 'whisper', name: 'Whisper Turbo' }] }),
-  ]);
+  const language = profile({ models: [{ id: 'gpt', name: 'GPT Large' }, { id: 'small', name: 'GPT Small' }] });
+  const speech = profile({ id: 'two', capability: 'transcription', selectedModel: 'whisper', models: [{ id: 'whisper', name: 'Whisper' }] });
+  bridge.listProviderProfiles.mockResolvedValue([language, speech]);
+  bridge.selectProviderModel = async (_id, selectedModel) => {
+    const next = { ...language, selectedModel };
+    bridge.listProviderProfiles.mockResolvedValue([next, speech]);
+    return next;
+  };
   render(<DesktopApp />);
-  expect(await screen.findByRole('button', { name: /GPT Large/ })).toBeInTheDocument();
-  await user.click(within(nav()).getByRole('button', { name: 'Flow' }));
-  expect(await screen.findByText('Whisper Turbo from Groq')).toBeInTheDocument();
-
-  await user.click(within(nav()).getByRole('button', { name: 'Providers' }));
-  bridge.listProviderProfiles.mockResolvedValue([profile({ models: [{ id: 'gpt', name: 'GPT Small' }] })]);
+  await user.click(await screen.findByRole('button', { name: /GPT Large/ }));
+  await user.click(await screen.findByRole('button', { name: /OpenAI.*GPT Large/ }));
+  await user.click(screen.getByRole('radio', { name: /GPT Small/ }));
   await user.click(within(nav()).getByRole('button', { name: 'Chat' }));
   expect(await screen.findByRole('button', { name: /GPT Small/ })).toBeInTheDocument();
+  await user.click(within(nav()).getByRole('button', { name: 'Notetaker' }));
+  expect(screen.getByRole('button', { name: /Whisper/ })).toBeInTheDocument();
+});
+
+it('keeps a save running and its page open while the user looks at another section', async () => {
+  const user = userEvent.setup();
+  let finish!: (saved: ProviderProfile) => void;
+  const save = vi.fn(() => new Promise<ProviderProfile>((resolve) => { finish = resolve; }));
+  bridge.saveProviderProfile = save;
+  render(<DesktopApp />);
+  await user.click(await screen.findByRole('button', { name: 'Connect a model' }));
+  await user.click(await screen.findByRole('button', { name: /OpenAI/ }));
+  await user.type(screen.getByLabelText('API key'), 'key{Enter}');
+  fireEvent.keyDown(document.body, { key: '1', ctrlKey: true });
+  expect(screen.getByText('No language model connected')).toBeVisible();
+  fireEvent.keyDown(document.body, { key: ',', ctrlKey: true });
+  expect(screen.getByRole('button', { name: 'Connecting…' })).toBeInTheDocument();
+
+  const saved = profile({ selectedModel: null, isDefault: false });
+  bridge.listProviderProfiles.mockResolvedValue([saved]);
+  finish(saved);
+  expect(await screen.findByText(/Connection saved/)).toBeInTheDocument();
+  expect(save).toHaveBeenCalledOnce();
+});
+
+it('returns to the first page of a section when it is chosen again', async () => {
+  const user = userEvent.setup();
+  render(<DesktopApp />);
+  await user.click(within(nav()).getByRole('button', { name: 'Flow' }));
+  await user.click(await screen.findByRole('button', { name: 'Settings' }));
+  await user.click(within(nav()).getByRole('button', { name: 'Flow' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Flow' })).toBeInTheDocument();
+
+  await user.click(within(nav()).getByRole('button', { name: 'Providers' }));
+  await user.click(await screen.findByRole('button', { name: /OpenAI/ }));
+  fireEvent.keyDown(document.body, { key: ',', ctrlKey: true });
+  expect(screen.getByRole('heading', { level: 1, name: 'Providers' })).toBeInTheDocument();
 });
 
 it('does not claim there is no model before the saved connections have loaded', async () => {

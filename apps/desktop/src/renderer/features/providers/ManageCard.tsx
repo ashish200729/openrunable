@@ -36,7 +36,7 @@ export function ManageCard({
       >
         <div className="flex min-h-[72px] items-center justify-between gap-4 py-4">
           <div>
-            <h2 className="text-[15px] font-semibold leading-6">Default</h2>
+            <h2 id="provider-manage-title" tabIndex={-1} className="text-[15px] font-semibold leading-6 outline-none">Default</h2>
             <p className="text-[13px] leading-5 text-muted-foreground">{defaultText(profile)}</p>
           </div>
           {!profile.isDefault && eligible && (
@@ -134,6 +134,7 @@ function RemoveDialog({ open, profile, removing, onClose, onRemove }: RemoveDial
         {profile.hasKey
           ? 'The connection and its stored key will be deleted from this computer. You can connect again with a key.'
           : 'The connection will be deleted from this computer. You can connect again later.'}
+        {profile.isDefault && ' Your next connection with a model, if any, becomes the default.'}
       </p>
       <div className="mt-6 flex justify-end gap-2">
         <Button

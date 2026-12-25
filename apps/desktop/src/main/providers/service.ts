@@ -11,7 +11,7 @@ import type {
   SaveProviderProfileInput,
 } from '@openrunable/contracts/providers';
 import { definitionFor, providerCatalog } from './catalog';
-import { ProviderNetwork } from './network';
+import { ProviderError, ProviderNetwork } from './network';
 
 export interface SecretCipher {
   isAsyncEncryptionAvailable(): Promise<boolean>;
@@ -154,6 +154,22 @@ export class ProviderService {
     return current;
   }
 
+  /** A key the provider no longer accepts must not keep showing as verified, or stay the default. */
+  private async withKeyCheck<Result>(profile: ProviderProfile, request: Promise<Result>): Promise<Result> {
+    try {
+      return await request;
+    } catch (error) {
+      if (error instanceof ProviderError && error.status === 401) {
+        this.transaction(() => {
+          this.database.prepare('UPDATE provider_profiles SET verified_at = NULL WHERE id = ? AND verified_at = ?')
+            .run(profile.id, profile.verifiedAt);
+          this.settleDefault(profile.capability);
+        });
+      }
+      throw error;
+    }
+  }
+
   private async encryptKey(key: string): Promise<Buffer> {
     if (!(await this.cipher.isAsyncEncryptionAvailable()) || this.cipher.getSelectedStorageBackend?.() === 'basic_text')
       throw new Error('Secure system key storage is unavailable. The API key was not saved');
@@ -285,7 +301,7 @@ export class ProviderService {
 
   async refreshModels(id: string): Promise<ProviderModel[]> {
     const profile = this.find(id);
-    const models = await this.network.validate(profile, await this.keyFor(profile));
+    const models = await this.withKeyCheck(profile, this.network.validate(profile, await this.keyFor(profile)));
     this.transaction(() => {
       this.findUnchanged(profile);
       this.database.prepare('UPDATE provider_profiles SET models_json = ?, last_checked_at = unixepoch(), verified_at = unixepoch() WHERE id = ?')
@@ -311,8 +327,8 @@ export class ProviderService {
   async testLanguage(id: string): Promise<ProviderTestResult> {
     const profile = this.find(id);
     if (!profile.verifiedAt) throw new Error('Verify this connection before testing a model');
-    const { text, reachedLimit } = await this.network.complete(
-      profile, await this.keyFor(profile), 'Reply with the word OK.');
+    const { text, reachedLimit } = await this.withKeyCheck(profile,
+      this.network.complete(profile, await this.keyFor(profile), 'Reply with the word OK.'));
     if (text) return { message: 'Model responded successfully', output: text };
     if (reachedLimit)
       return { message: 'The model is reachable, but used the whole test limit on reasoning', output: '' };
@@ -330,12 +346,14 @@ export class ProviderService {
     if (!mimeType || audio.bytes.byteLength < 1 || audio.bytes.byteLength > 10_000_000)
       throw new Error('Choose an audio file up to 10 MB in WAV, MP3, M4A, OGG, WebM, or FLAC format');
     const stem = audio.name.slice(0, -(extension.length + 1)).slice(0, 80).replace(/[^a-zA-Z0-9._-]/g, '_');
-    const output = await this.network.transcribe(profile, await this.keyFor(profile), {
+    const output = await this.withKeyCheck(profile, this.network.transcribe(profile, await this.keyFor(profile), {
       // Providers read the format from the extension, so it must survive shortening.
       name: `${stem || 'audio'}.${extension}`,
       mimeType,
       bytes: audio.bytes,
-    });
-    return { message: 'Transcription request succeeded', output: output.slice(0, 2_000) || 'No speech was detected in this file.' };
+    }));
+    if (output.length > 2_000)
+      return { message: 'Transcription request succeeded. Only the start of the transcript is shown', output: `${output.slice(0, 2_000)}…` };
+    return { message: 'Transcription request succeeded', output: output || 'No speech was detected in this file.' };
   }
 }

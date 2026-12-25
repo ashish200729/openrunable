@@ -22,7 +22,7 @@ export function FlowSettings({ state, setup }: { state: FlowSetupState; setup: F
       <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">These settings will appear here with dictation.</p>
       <dl className="mt-3 border-t border-border">
         {planned.map(({ name, detail }) => (
-          <div key={name} className="grid grid-cols-[200px_minmax(0,1fr)] gap-6 border-b border-border py-3 text-[13px] leading-5">
+          <div key={name} className="grid gap-x-6 min-[720px]:grid-cols-[200px_minmax(0,1fr)] border-b border-border py-3 text-[13px] leading-5">
             <dt className="font-medium">{name}</dt>
             <dd className="text-muted-foreground">{detail}</dd>
           </div>
