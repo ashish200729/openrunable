@@ -64,6 +64,12 @@
   --radius-xl: calc(var(--radius) * 1.35);
 }
 
+/* Windows and Linux draw wide, always-visible scrollbars. macOS keeps its overlay ones. */
+@utility scrollbar-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent;
+}
+
 @layer base {
   * { @apply border-border; }
   html { scroll-behavior: smooth; }

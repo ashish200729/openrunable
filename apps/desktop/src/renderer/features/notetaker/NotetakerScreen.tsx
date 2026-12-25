@@ -1,19 +1,35 @@
-import { Headphones, NotebookTabs, Radio } from 'lucide-react';
-import { Button } from '@openrunable/ui/button';
+import { NotebookText } from 'lucide-react';
+import { TranscriptionModelRow, type DefaultModel } from '../../app/DefaultModel';
 
-export function NotetakerScreen() {
+const planned = [
+  { title: 'Record on your computer', body: 'No bot joins the call, and a recording is always visible.' },
+  { title: 'Transcribe with your model', body: 'Audio goes to the transcription provider you connect.' },
+  { title: 'Keep the notes together', body: 'Your own notes stay next to the transcript and summary.' },
+];
+
+export function NotetakerScreen({ model, onOpenProviders }: { model: DefaultModel; onOpenProviders: () => void }) {
   return (
-    <section aria-labelledby="notetaker-title" className="mx-auto max-w-[1210px] px-8 pb-10 pt-10 lg:px-11">
-      <h1 id="notetaker-title" className="text-[38px] font-semibold leading-tight tracking-[-0.04em]">Notetaker</h1>
-      <p className="mt-2 max-w-[660px] text-sm leading-7 text-muted-foreground">Bot-free meeting capture, designed to keep useful context in your workspace.</p>
-      <div className="mt-9 grid gap-6 xl:grid-cols-[minmax(0,1fr)_270px]">
-        <div className="flex min-h-[570px] flex-col rounded-xl border border-border bg-white">
-          <div className="flex h-14 items-center justify-between border-b border-border px-6"><span className="flex items-center gap-2 text-xs font-semibold"><NotebookTabs className="size-4" />Meetings</span><span className="text-[11px] text-muted-foreground">No recordings</span></div>
-          <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center"><div className="flex size-12 items-center justify-center rounded-xl bg-secondary"><Headphones className="size-5" strokeWidth={1.7} /></div><h2 className="mt-6 text-[23px] font-semibold tracking-[-0.035em]">Meetings will live here.</h2><p className="mt-2 max-w-[375px] text-xs leading-6 text-muted-foreground">Recordings, transcripts, personal notes, and summaries will have a place together. Nothing has been captured yet.</p><Button type="button" className="mt-7 rounded-lg" disabled><Radio />Record a meeting · unavailable</Button></div>
-          <div className="border-t border-border px-6 py-4 text-[11px] leading-5 text-muted-foreground">Recording will require a visible state and a consent reminder.</div>
-        </div>
-        <aside className="border-t border-border pt-6 xl:border-t-0 xl:pt-2" aria-label="Notetaker roadmap"><h2 className="text-sm font-semibold">The intended flow</h2><div className="mt-7 divide-y divide-border border-y border-border text-xs leading-6"><p className="py-4">Start a visible local recording</p><p className="py-4">Transcribe with your provider</p><p className="py-4">Review notes and ask Chat</p></div><p className="mt-5 text-[11px] leading-5 text-muted-foreground">No bot joins the call. Recording is unavailable in this template.</p></aside>
+    <section aria-labelledby="notetaker-title" className="mx-auto w-full max-w-[880px] px-8 pb-16 pt-6">
+      <h1 id="notetaker-title" className="text-[28px] font-semibold leading-9 tracking-[-0.025em]">Notetaker</h1>
+      <div className="flex flex-col items-center py-[8vh] text-center">
+        <span className="flex size-12 items-center justify-center rounded-lg border border-border bg-card">
+          <NotebookText className="size-5" strokeWidth={1.7} aria-hidden="true" />
+        </span>
+        <h2 className="mt-5 font-display text-[28px] leading-9 tracking-[-0.015em]">No meetings yet</h2>
+        <p className="mt-2 max-w-[400px] text-sm leading-6 text-muted-foreground">
+          Recording is not available yet. When it is, your meetings and their notes will be kept here.
+        </p>
       </div>
+      <TranscriptionModelRow model={model} onOpenProviders={onOpenProviders} />
+      <h2 className="mt-10 text-[15px] font-semibold leading-6">How it will work</h2>
+      <ol className="mt-3 grid grid-cols-3 gap-6 border-t border-border pt-4">
+        {planned.map(({ title, body }) => (
+          <li key={title}>
+            <p className="text-sm font-medium leading-5">{title}</p>
+            <p className="mt-1 text-pretty text-[13px] leading-5 text-muted-foreground">{body}</p>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
