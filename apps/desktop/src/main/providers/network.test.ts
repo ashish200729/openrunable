@@ -69,13 +69,18 @@ describe('model lists', () => {
   });
 
   it.each([
-    ['openai', 'language', ['gpt-test'], ['text-embedding-3-small', 'whisper-1', 'tts-1', 'gpt-image-1', 'gpt-realtime', 'omni-moderation-latest']],
+    ['openai', 'language', ['ft:gpt-4o-mini:acme-voice::abc', 'gpt-test'], ['text-embedding-3-small', 'whisper-1', 'tts-1', 'gpt-image-1', 'gpt-realtime', 'omni-moderation-latest']],
     ['openai', 'transcription', ['gpt-4o-transcribe', 'whisper-1'], ['gpt-test', 'gpt-live-transcribe', 'gpt-realtime-whisper']],
     ['groq', 'language', ['llama-3.3-70b-versatile', 'moonshotai/kimi-k2-instruct'], ['whisper-large-v3', 'playai-tts']],
     ['custom', 'language', ['my-embed-finetune', 'whisper-chat'], []],
   ] as const)('%s %s lists only usable models', async (preset, capability, usable, unusable) => {
     const { client } = network(Response.json({ data: [...unusable, ...usable].map((id) => ({ id })) }));
     expect(await ids(client.validate(profile({ preset, capability }), 'key'))).toEqual([...usable].sort());
+  });
+
+  it('skips malformed entries instead of rejecting the provider', async () => {
+    const { client } = network(Response.json({ data: [null, 'x', { id: 7 }, { id: 'good' }] }));
+    expect(await ids(client.validate(profile({}), 'key'))).toEqual(['good']);
   });
 
   it('shows the full list when name filtering would leave a working account empty', async () => {
@@ -101,6 +106,7 @@ describe('failures', () => {
     ['openai', 429, { error: { code: 'insufficient_quota' } }, 'out of credit'],
     ['openai', 429, { error: { code: 'rate_limit_exceeded' } }, 'rate limit'],
     ['mistral', 503, {}, 'unavailable'],
+    ['groq', 407, {}, 'proxy requires a sign-in'],
   ] as const)('explains %s HTTP %i without repeating the response', async (preset, status, body, message) => {
     const { client } = network(Response.json(body, { status }));
     const failure = await client.validate(profile({ preset }), 'sent-key').catch((error: Error) => error);
@@ -149,6 +155,7 @@ describe('test completions', () => {
   it('does not treat an error inside a successful response as an answer', async () => {
     await expect(complete('openrouter', Response.json({ error: { code: 402, message: 'x' } })).result).rejects.toThrow('out of credit');
     await expect(complete('openrouter', Response.json({ error: { message: 'x' } })).result).rejects.toThrow('could not run this model');
+    await expect(complete('custom', Response.json({ error: 'model not loaded' })).result).rejects.toThrow('could not run this model');
   });
 
   it('retries a custom endpoint once with the newer token parameter', async () => {

@@ -5,6 +5,7 @@ module.exports = {
   packagerConfig: {
     name: 'OpenRunable',
     appBundleId: 'com.openrunable.desktop',
+    appCopyright: 'Copyright © OpenRunable contributors',
     asar: true,
     // Resolves to icon.icns on macOS and icon.ico on Windows.
     icon: 'assets/icon',

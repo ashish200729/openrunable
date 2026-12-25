@@ -99,8 +99,11 @@ function createWindow(): void {
       spellcheck: false,
     },
   });
-  if (saved?.maximized) window.maximize();
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => {
+    // Maximizing also shows the window, so it has to wait for the first paint too.
+    if (saved?.maximized) window.maximize();
+    else window.show();
+  });
   window.on('close', () => saveWindowState(window));
   installContextMenu(window);
 

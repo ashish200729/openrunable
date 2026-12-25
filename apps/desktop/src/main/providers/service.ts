@@ -76,7 +76,8 @@ function toProfile(row: ProfileRow): ProviderProfile {
     preset: row.preset,
     capability: row.capability,
     name: row.name,
-    baseUrl: row.base_url,
+    // Built-in endpoints belong to the catalog, so a provider that moves keeps its saved connections.
+    baseUrl: definitionFor(row.preset)?.baseUrl ?? row.base_url,
     authMode: row.auth_mode,
     selectedModel: row.selected_model,
     models,

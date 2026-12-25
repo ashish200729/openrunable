@@ -32,4 +32,6 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
-      - run: npm run build
+      - run: npm run build -w @openrunable/site
+      # Makes the installer too; a packaged app alone does not prove the installer can be built.
+      - run: npm run package:desktop

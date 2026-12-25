@@ -228,3 +228,15 @@ it('refuses the constant fallback key that Linux uses without a keyring', async 
   vi.restoreAllMocks();
   connection.close();
 });
+
+it('keeps the key, model, and default when a built-in provider moves to a new address', async () => {
+  const { connection } = database();
+  const service = new ProviderService(connection, cipher, new ProviderNetwork((async () =>
+    Response.json([{ id: 'org/chat', type: 'chat' }])) as typeof fetch));
+  const { id } = await service.save({ preset: 'together', capability: 'language', name: 'Together', apiKey: 'key', selectedModel: 'org/chat' });
+  connection.prepare('UPDATE provider_profiles SET base_url = ?').run('https://api.together.xyz/v1');
+  expect(await service.save({ id, preset: 'together', capability: 'language', name: 'Renamed' })).toMatchObject({
+    name: 'Renamed', baseUrl: 'https://api.together.ai/v1', hasKey: true, selectedModel: 'org/chat', isDefault: true,
+  });
+  connection.close();
+});

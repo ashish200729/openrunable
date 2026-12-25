@@ -21,7 +21,9 @@ function canChat(preset: ProviderPreset, model: ListedModel): boolean {
     const capabilities = model.capabilities as { completion_chat?: unknown } | undefined;
     if (typeof capabilities?.completion_chat === 'boolean') return capabilities.completion_chat;
   }
-  return !mixedCatalogs.has(preset) || !notChat.test(model.id);
+  // The rest of a fine-tune's ID is a name the user chose.
+  const baseModel = model.id.startsWith('ft:') ? model.id.split(':')[1] ?? '' : model.id;
+  return !mixedCatalogs.has(preset) || !notChat.test(baseModel);
 }
 
 function canTranscribeFiles(preset: ProviderPreset, model: ListedModel): boolean {

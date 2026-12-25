@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "productName": "OpenRunable",
-  "description": "OpenRunable desktop starter",
+  "description": "Local-first desktop workspace for AI chat, dictation, and meeting notes",
+  "author": "OpenRunable",
   "main": ".vite/build/main.js",
   "scripts": {
     "start": "electron-forge start",

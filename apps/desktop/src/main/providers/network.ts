@@ -40,6 +40,12 @@ function list(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+/** Entries that are not objects are skipped, so one bad item cannot hide a whole model list. */
+function objects(value: unknown): JsonObject[] {
+  return list(value).filter((item): item is JsonObject =>
+    typeof item === 'object' && item !== null && !Array.isArray(item));
+}
+
 function text(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
@@ -47,8 +53,7 @@ function text(value: unknown): string | null {
 /** Some APIs return a plain string, others typed parts that can include private reasoning. */
 function visibleText(content: unknown): string {
   if (typeof content === 'string') return content;
-  return list(content).flatMap((item) => {
-    const part = object(item);
+  return objects(content).flatMap((part) => {
     if (part.thought === true || part.type === 'thinking') return [];
     return text(part.text) ?? [];
   }).join('\n');
@@ -85,6 +90,7 @@ function httpError(status: number, body = ''): ProviderError {
     return error('The provider does not allow this account here. Check its region and billing settings');
   if (status === 403) return error('The provider rejected this API key or account permissions');
   if (status === 404) return error('The model or endpoint was not found. Check the base URL and model ID');
+  if (status === 407) return error('Your network proxy requires a sign-in before it allows this connection');
   if (status === 413) return error('The provider said this file is too large');
   if (status === 429) return error('The provider rate limit was reached. Try again later');
   if (status >= 500) return error('The provider service is unavailable. Try again later');
@@ -129,7 +135,7 @@ const openAiResponses: Dialect = {
   path: () => 'responses',
   body: (model, prompt) => ({ model, input: prompt, max_output_tokens: testTokenLimit, store: false }),
   read: (data) => ({
-    text: list(data.output).map((item) => visibleText(object(item).content)).filter(Boolean).join('\n'),
+    text: objects(data.output).map((item) => visibleText(item.content)).filter(Boolean).join('\n'),
     reachedLimit: data.status === 'incomplete',
   }),
 };
@@ -208,8 +214,7 @@ export class ProviderNetwork {
   private async discover(profile: ProviderProfile, headers: Headers): Promise<ProviderModel[]> {
     if (profile.preset === 'gemini') {
       const data = object(await this.request(endpoint(profile.baseUrl, 'models?pageSize=1000'), { headers }));
-      return toModels(profile, list(data.models).flatMap((item) => {
-        const model = object(item);
+      return toModels(profile, objects(data.models).flatMap((model) => {
         const id = text(model.name)?.replace(/^models\//, '');
         return id && list(model.supportedGenerationMethods).includes('generateContent')
           ? [{ ...model, id, name: text(model.displayName) ?? id }] : [];
@@ -217,8 +222,7 @@ export class ProviderNetwork {
     }
     if (profile.preset === 'deepgram') {
       const data = object(await this.request(endpoint(profile.baseUrl, 'models'), { headers }));
-      return toModels(profile, list(data.stt).flatMap((item) => {
-        const model = object(item);
+      return toModels(profile, objects(data.stt).flatMap((model) => {
         // `name` repeats across model families ("general"); requests need the canonical one.
         const id = text(model.canonical_name) ?? text(model.name);
         return id ? [{ ...model, id, name: id }] : [];
@@ -229,8 +233,7 @@ export class ProviderNetwork {
     // Together returns the list itself rather than an object that contains it.
     const entries = Array.isArray(data) ? data : object(data).data;
     if (!Array.isArray(entries)) throw new ProviderError('The provider did not return a model list. Check the base URL');
-    return toModels(profile, entries.flatMap((item) => {
-      const model = object(item);
+    return toModels(profile, objects(entries).flatMap((model) => {
       const id = text(model.id);
       return id ? [{ ...model, id, name: text(model.display_name) ?? text(model.name) ?? id }] : [];
     }));
@@ -284,7 +287,7 @@ export class ProviderNetwork {
     }
     // Some gateways report upstream failures inside a successful response.
     if (data.error) {
-      const { code } = object(data.error);
+      const code = typeof data.error === 'object' ? (data.error as JsonObject).code : undefined;
       throw typeof code === 'number' && code >= 400
         ? httpError(code) : new ProviderError('The provider could not run this model. Try another one');
     }
