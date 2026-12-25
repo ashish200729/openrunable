@@ -86,7 +86,7 @@ function createWindow(): void {
     minHeight: minimumWindow.height,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#f7f6f2',
     title: 'OpenRunable',
     // Keep native traffic lights on macOS while letting the workspace own its top edge.
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -173,6 +173,9 @@ function start(): void {
     app.quit();
     return;
   }
+  // Chromium downloads a dictionary from Google for each listed language, even with spellcheck off.
+  // macOS uses the system spellchecker and has no list to clear.
+  if (process.platform !== 'darwin') session.defaultSession.setSpellCheckerLanguages([]);
   // A short-lived, user-initiated Windows microphone probe is the only web permission.
   session.defaultSession.setPermissionCheckHandler(
     (webContents, permission, _origin, details) =>
