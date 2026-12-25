@@ -1,224 +1,321 @@
 import type { ProviderModel, ProviderProfile } from '@openrunable/contracts/providers';
 import { definitionFor } from './catalog';
+import { usableModels } from './model-filter';
 
 type JsonObject = Record<string, unknown>;
 
+/** Only these messages are written for users; everything else is replaced before it leaves main. */
+export class ProviderError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+  }
+}
+
+export interface Completion {
+  text: string;
+  /** The model stopped because it used up the token limit, usually on hidden reasoning. */
+  reachedLimit: boolean;
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST';
+  headers: Headers;
+  body?: BodyInit;
+  timeout?: number;
+}
+
+/** Reasoning tokens count toward this limit, so a smaller one can end a test before any text. */
+const testTokenLimit = 1024;
+const maximumModels = 2_000;
+const maximumResponseBytes = 10_000_000;
+const maximumErrorBytes = 64_000;
+
 function object(value: unknown): JsonObject {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
-    throw new Error('Provider returned an unexpected response');
+    throw new ProviderError('The provider returned an unexpected response');
   return value as JsonObject;
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
 }
 
 function text(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+/** Some APIs return a plain string, others typed parts that can include private reasoning. */
+function visibleText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  return list(content).flatMap((item) => {
+    const part = object(item);
+    if (part.thought === true || part.type === 'thinking') return [];
+    return text(part.text) ?? [];
+  }).join('\n');
+}
+
 function endpoint(baseUrl: string, suffix: string): string {
-  return `${baseUrl.replace(/\/$/, '')}/${suffix.replace(/^\//, '')}`;
+  return `${baseUrl.replace(/\/$/, '')}/${suffix}`;
+}
+
+function isLoopback(url: string): boolean {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
 }
 
 function credentials(profile: ProviderProfile, key: string | null): Headers {
   const headers = new Headers({ accept: 'application/json' });
+  if (profile.preset === 'anthropic') headers.set('anthropic-version', '2023-06-01');
   if (!key) return headers;
-  if (!/^[\x21-\x7e]+$/.test(key)) throw new Error('The saved API key is invalid. Replace it');
-  if (profile.preset === 'anthropic') {
-    headers.set('x-api-key', key);
-    headers.set('anthropic-version', '2023-06-01');
-  } else if (profile.preset === 'gemini') {
-    headers.set('x-goog-api-key', key);
-  } else if (profile.preset === 'deepgram') {
-    headers.set('authorization', `Token ${key}`);
-  } else if (profile.authMode === 'x-api-key') {
-    headers.set('x-api-key', key);
-  } else if (profile.authMode === 'bearer') {
-    headers.set('authorization', `Bearer ${key}`);
-  }
+  if (!/^[\x21-\x7e]+$/.test(key)) throw new ProviderError('The saved API key is invalid. Replace it');
+  if (profile.preset === 'anthropic' || profile.authMode === 'x-api-key') headers.set('x-api-key', key);
+  else if (profile.preset === 'gemini') headers.set('x-goog-api-key', key);
+  else if (profile.preset === 'deepgram') headers.set('authorization', `Token ${key}`);
+  else if (profile.authMode === 'bearer') headers.set('authorization', `Bearer ${key}`);
   return headers;
 }
 
-function httpError(status: number): Error {
-  if (status === 401 || status === 403) return new Error('The provider rejected this API key or account permissions');
-  if (status === 404) return new Error('The model or endpoint was not found. Check the base URL and model ID');
-  if (status === 429) return new Error('The provider rate limit was reached. Try again later');
-  if (status >= 500) return new Error('The provider service is unavailable');
-  return new Error(`The provider rejected the request (HTTP ${status})`);
+/** The body is used only to tell failures apart. It can contain account details, so it is never shown. */
+function httpError(status: number, body = ''): ProviderError {
+  const error = (message: string) => new ProviderError(message, status);
+  if (status === 401 || body.includes('API_KEY_INVALID'))
+    return error('The provider rejected this API key or account permissions');
+  if (status === 402 || status === 412 || body.includes('insufficient_quota'))
+    return error('This provider account is out of credit or needs billing set up');
+  if (body.includes('FAILED_PRECONDITION'))
+    return error('The provider does not allow this account here. Check its region and billing settings');
+  if (status === 403) return error('The provider rejected this API key or account permissions');
+  if (status === 404) return error('The model or endpoint was not found. Check the base URL and model ID');
+  if (status === 413) return error('The provider said this file is too large');
+  if (status === 429) return error('The provider rate limit was reached. Try again later');
+  if (status >= 500) return error('The provider service is unavailable. Try again later');
+  return error(`The provider rejected the request (HTTP ${status})`);
 }
 
-async function readLimited(response: Response): Promise<unknown> {
+async function readLimited(response: Response, limit: number): Promise<string> {
   const reader = response.body?.getReader();
-  if (!reader) throw new Error('Provider returned an empty response');
+  if (!reader) return '';
   const parts: Uint8Array[] = [];
   let length = 0;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
     length += value.byteLength;
-    if (length > 2_000_000) {
+    if (length > limit) {
       await reader.cancel();
-      throw new Error('Provider response was too large');
+      throw new ProviderError('The provider response was too large');
     }
     parts.push(value);
   }
-  try {
-    return JSON.parse(new TextDecoder().decode(Buffer.concat(parts)));
-  } catch {
-    throw new Error('Provider returned invalid JSON');
-  }
+  return new TextDecoder().decode(Buffer.concat(parts));
 }
 
-function normalizeModels(values: ProviderModel[]): ProviderModel[] {
+function toModels(profile: ProviderProfile, entries: (JsonObject & ProviderModel)[]): ProviderModel[] {
   const unique = new Map<string, ProviderModel>();
-  for (const value of values) {
-    if (value.id && value.id.length <= 200 && !/[\r\n\0]/.test(value.id)) {
-      unique.set(value.id, { id: value.id, name: value.name.slice(0, 200).replace(/[\r\n\0]/g, ' ') });
-    }
-    if (unique.size >= 500) break;
+  for (const { id, name } of usableModels(profile.preset, profile.capability, entries)) {
+    if (id.length > 200 || /[\r\n\0]/.test(id)) continue;
+    unique.set(id, { id, name: name.slice(0, 200).replace(/[\r\n\0]/g, ' ') });
   }
-  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(0, maximumModels);
+}
+
+/** One text-generation API style: how to ask, and how to read the answer. */
+interface Dialect {
+  path(model: string): string;
+  body(model: string, prompt: string): JsonObject;
+  read(data: JsonObject): Completion;
+}
+
+const openAiResponses: Dialect = {
+  path: () => 'responses',
+  body: (model, prompt) => ({ model, input: prompt, max_output_tokens: testTokenLimit, store: false }),
+  read: (data) => ({
+    text: list(data.output).map((item) => visibleText(object(item).content)).filter(Boolean).join('\n'),
+    reachedLimit: data.status === 'incomplete',
+  }),
+};
+
+const chatCompletions: Dialect = {
+  path: () => 'chat/completions',
+  body: (model, prompt) =>
+    ({ model, messages: [{ role: 'user', content: prompt }], max_tokens: testTokenLimit, stream: false }),
+  read: (data) => {
+    const choice = object(list(data.choices)[0] ?? {});
+    return { text: visibleText(object(choice.message ?? {}).content), reachedLimit: choice.finish_reason === 'length' };
+  },
+};
+
+const anthropicMessages: Dialect = {
+  path: () => 'messages',
+  body: (model, prompt) =>
+    ({ model, max_tokens: testTokenLimit, messages: [{ role: 'user', content: prompt }] }),
+  read: (data) => ({ text: visibleText(data.content), reachedLimit: data.stop_reason === 'max_tokens' }),
+};
+
+const geminiGenerate: Dialect = {
+  path: (model) => `models/${encodeURIComponent(model.replace(/^models\//, ''))}:generateContent`,
+  body: (_model, prompt) =>
+    ({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: testTokenLimit } }),
+  read: (data) => {
+    const candidate = object(list(data.candidates)[0] ?? {});
+    return {
+      text: visibleText(object(candidate.content ?? {}).parts),
+      reachedLimit: candidate.finishReason === 'MAX_TOKENS',
+    };
+  },
+};
+
+function dialectFor(profile: ProviderProfile): Dialect {
+  if (profile.preset === 'openai') return openAiResponses;
+  if (profile.preset === 'anthropic') return anthropicMessages;
+  if (profile.preset === 'gemini') return geminiGenerate;
+  return chatCompletions;
 }
 
 export class ProviderNetwork {
   constructor(private readonly fetcher: typeof fetch = fetch) {}
 
-  private async request(url: string, init: RequestInit = {}, timeout = 10_000): Promise<unknown> {
+  private async request(url: string, { timeout = 15_000, ...init }: RequestOptions): Promise<unknown> {
+    const signal = AbortSignal.timeout(timeout);
+    let body: string;
     try {
       const response = await this.fetcher(url, {
         ...init,
+        // A redirect could forward the key to another host.
         redirect: 'error',
-        signal: AbortSignal.timeout(timeout),
+        credentials: 'omit',
+        cache: 'no-store',
+        signal,
       });
-      if (!response.ok) throw httpError(response.status);
-      return await readLimited(response);
+      if (!response.ok) {
+        const details = await readLimited(response, maximumErrorBytes).catch(() => '');
+        throw httpError(response.status, details);
+      }
+      body = await readLimited(response, maximumResponseBytes);
     } catch (error) {
-      if (error instanceof Error && error.name === 'TimeoutError')
-        throw new Error('The provider timed out');
-      if (error instanceof Error && /provider|endpoint|model|rate limit/i.test(error.message))
-        throw error;
-      throw new Error('Could not reach the provider. Check the URL and network connection');
+      if (error instanceof ProviderError) throw error;
+      if (signal.aborted) throw new ProviderError('The provider took too long to respond. Try again');
+      throw new ProviderError(isLoopback(url)
+        ? 'Nothing is answering at this address. Check that the local server is running'
+        : 'Could not reach the provider. Check the URL and network connection');
+    }
+    try {
+      return JSON.parse(body) as unknown;
+    } catch {
+      throw new ProviderError('The provider returned an unexpected response. Check the base URL');
     }
   }
 
-  async discover(profile: ProviderProfile, key: string | null): Promise<ProviderModel[]> {
-    const definition = definitionFor(profile.preset);
-    if (!definition) throw new Error('Unknown provider');
-    const headers = credentials(profile, key);
-    if (profile.preset === 'anthropic') headers.set('anthropic-version', '2023-06-01');
-
-    if (definition.protocol === 'gemini') {
+  private async discover(profile: ProviderProfile, headers: Headers): Promise<ProviderModel[]> {
+    if (profile.preset === 'gemini') {
       const data = object(await this.request(endpoint(profile.baseUrl, 'models?pageSize=1000'), { headers }));
-      if (!Array.isArray(data.models)) throw new Error('Provider did not return a model list');
-      const models = data.models;
-      return normalizeModels(models.flatMap((item) => {
+      return toModels(profile, list(data.models).flatMap((item) => {
         const model = object(item);
-        if (!Array.isArray(model.supportedGenerationMethods) || !model.supportedGenerationMethods.includes('generateContent')) return [];
         const id = text(model.name)?.replace(/^models\//, '');
-        return id ? [{ id, name: text(model.displayName) ?? id }] : [];
+        return id && list(model.supportedGenerationMethods).includes('generateContent')
+          ? [{ ...model, id, name: text(model.displayName) ?? id }] : [];
       }));
     }
-    if (definition.protocol === 'deepgram') {
+    if (profile.preset === 'deepgram') {
       const data = object(await this.request(endpoint(profile.baseUrl, 'models'), { headers }));
-      if (!Array.isArray(data.stt)) throw new Error('Provider did not return transcription models');
-      const models = data.stt;
-      return normalizeModels(models.flatMap((item) => {
+      return toModels(profile, list(data.stt).flatMap((item) => {
         const model = object(item);
-        const id = text(model.name);
-        return id ? [{ id, name: text(model.canonical_name) ?? id }] : [];
+        // `name` repeats across model families ("general"); requests need the canonical one.
+        const id = text(model.canonical_name) ?? text(model.name);
+        return id ? [{ ...model, id, name: id }] : [];
       }));
     }
-    const data = object(await this.request(endpoint(profile.baseUrl, profile.preset === 'anthropic' ? 'models?limit=500' : 'models'), { headers }));
-    if (!Array.isArray(data.data)) throw new Error('Provider did not return a model list');
-    const models = data.data;
-    const normalized = models.flatMap((item) => {
+    const path = profile.preset === 'anthropic' ? 'models?limit=1000' : 'models';
+    const data = await this.request(endpoint(profile.baseUrl, path), { headers });
+    // Together returns the list itself rather than an object that contains it.
+    const entries = Array.isArray(data) ? data : object(data).data;
+    if (!Array.isArray(entries)) throw new ProviderError('The provider did not return a model list. Check the base URL');
+    return toModels(profile, entries.flatMap((item) => {
       const model = object(item);
       const id = text(model.id);
-      return id ? [{ id, name: text(model.display_name) ?? text(model.name) ?? id }] : [];
-    });
-    if (profile.capability === 'transcription' && profile.preset !== 'custom') {
-      return normalizeModels(normalized.filter((item) => /transcrib|whisper|speech.to.text/i.test(item.id)));
-    }
-    return normalizeModels(normalized);
+      return id ? [{ ...model, id, name: text(model.display_name) ?? text(model.name) ?? id }] : [];
+    }));
   }
 
+  /** Confirms the key and returns the models it can use for this capability. */
   async validate(profile: ProviderProfile, key: string | null): Promise<ProviderModel[]> {
     const headers = credentials(profile, key);
-    if (profile.preset === 'openrouter') {
-      const response = object(await this.request(endpoint(profile.baseUrl, 'key'), { headers }));
-      object(response.data);
-    } else if (profile.preset === 'deepgram') {
-      const response = object(await this.request(endpoint(profile.baseUrl, 'projects'), { headers }));
-      if (!Array.isArray(response.projects)) throw new Error('Provider did not confirm the API key');
+    let models: ProviderModel[];
+    try {
+      // These two publish their model lists, so the list alone would accept any key.
+      if (profile.preset === 'openrouter') {
+        const { data } = object(await this.request(endpoint(profile.baseUrl, 'key'), { headers }));
+        if (object(data).is_management_key === true)
+          throw new ProviderError('This is an OpenRouter management key. Create a standard API key instead');
+      } else if (profile.preset === 'deepgram') {
+        await this.request(endpoint(profile.baseUrl, 'auth/token'), { headers });
+      }
+      models = await this.discover(profile, headers);
+    } catch (error) {
+      // xAI answers a wrong key with a plain 400, and these requests have nothing else to get wrong.
+      if (profile.preset === 'xai' && error instanceof ProviderError && error.status === 400) throw httpError(401);
+      throw error;
     }
-    const models = await this.discover(profile, key);
-    if (!models.length) throw new Error('Provider returned no compatible models for this connection');
+    if (!models.length) throw new ProviderError('The provider returned no compatible models for this connection');
     return models;
   }
 
-  async complete(profile: ProviderProfile, key: string | null, prompt: string): Promise<string> {
+  async complete(profile: ProviderProfile, key: string | null, prompt: string): Promise<Completion> {
     if (profile.capability !== 'language' || !profile.selectedModel)
-      throw new Error('Choose a language model before testing');
-    const definition = definitionFor(profile.preset);
-    if (!definition) throw new Error('Unknown provider');
+      throw new ProviderError('Choose a language model before testing');
+    if (!definitionFor(profile.preset)) throw new ProviderError('Unknown provider');
+    const dialect = dialectFor(profile);
+    const url = endpoint(profile.baseUrl, dialect.path(profile.selectedModel));
     const headers = credentials(profile, key);
     headers.set('content-type', 'application/json');
-    let url: string;
-    let body: unknown;
-    if (profile.preset === 'openai') {
-      url = endpoint(profile.baseUrl, 'responses');
-      body = { model: profile.selectedModel, input: prompt, max_output_tokens: 24, store: false };
-    } else if (definition.protocol === 'anthropic') {
-      url = endpoint(profile.baseUrl, 'messages');
-      body = { model: profile.selectedModel, max_tokens: 24, messages: [{ role: 'user', content: prompt }] };
-    } else if (definition.protocol === 'gemini') {
-      url = endpoint(profile.baseUrl, `models/${encodeURIComponent(profile.selectedModel.replace(/^models\//, ''))}:generateContent`);
-      body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 24 } };
-    } else {
-      url = endpoint(profile.baseUrl, 'chat/completions');
-      body = { model: profile.selectedModel, messages: [{ role: 'user', content: prompt }], max_tokens: 24, stream: false };
+    // A local server may have to load the model into memory first.
+    const timeout = isLoopback(profile.baseUrl) ? 180_000 : 60_000;
+    const send = async (body: JsonObject) =>
+      object(await this.request(url, { method: 'POST', headers, body: JSON.stringify(body), timeout }));
+
+    const body = dialect.body(profile.selectedModel, prompt);
+    let data: JsonObject;
+    try {
+      data = await send(body);
+    } catch (error) {
+      if (profile.preset !== 'custom' || !(error instanceof ProviderError) || error.status !== 400) throw error;
+      // Endpoints that serve OpenAI reasoning models reject the older parameter name.
+      const { max_tokens: limit, ...rest } = body;
+      data = await send({ ...rest, max_completion_tokens: limit });
     }
-    const data = object(await this.request(url, { method: 'POST', headers, body: JSON.stringify(body) }, 30_000));
-    if (profile.preset === 'openai') {
-      const output = Array.isArray(data.output) ? data.output : [];
-      return output.flatMap((item) => Array.isArray(object(item).content) ? object(item).content as unknown[] : [])
-        .map((part) => text(object(part).text)).filter((part): part is string => Boolean(part)).join('\n').slice(0, 500);
+    // Some gateways report upstream failures inside a successful response.
+    if (data.error) {
+      const { code } = object(data.error);
+      throw typeof code === 'number' && code >= 400
+        ? httpError(code) : new ProviderError('The provider could not run this model. Try another one');
     }
-    if (definition.protocol === 'anthropic') {
-      const content = Array.isArray(data.content) ? data.content : [];
-      return content.map((part) => text(object(part).text)).filter((part): part is string => Boolean(part)).join('\n').slice(0, 500);
-    }
-    if (definition.protocol === 'gemini') {
-      const first = Array.isArray(data.candidates) ? data.candidates[0] : null;
-      const content = first ? object(first).content : null;
-      const parts = content && Array.isArray(object(content).parts) ? object(content).parts as unknown[] : [];
-      return parts.map((part) => text(object(part).text)).filter((part): part is string => Boolean(part)).join('\n').slice(0, 500);
-    }
-    const first = Array.isArray(data.choices) ? data.choices[0] : null;
-    return first ? (text(object(object(first).message).content) ?? '').slice(0, 500) : '';
+    const completion = dialect.read(data);
+    return { ...completion, text: completion.text.trim().slice(0, 500) };
   }
 
-  async transcribe(profile: ProviderProfile, key: string | null, audio: { name: string; mimeType: string; bytes: Uint8Array }): Promise<string> {
+  async transcribe(
+    profile: ProviderProfile,
+    key: string | null,
+    audio: { name: string; mimeType: string; bytes: Uint8Array },
+  ): Promise<string> {
     if (profile.capability !== 'transcription' || !profile.selectedModel)
-      throw new Error('Choose a transcription model before testing');
+      throw new ProviderError('Choose a transcription model before testing');
     const headers = credentials(profile, key);
-    let url: string;
-    let body: BodyInit;
+    const bytes = new Uint8Array(audio.bytes);
+    const timeout = isLoopback(profile.baseUrl) ? 180_000 : 90_000;
     if (profile.preset === 'deepgram') {
-      url = endpoint(profile.baseUrl, `listen?model=${encodeURIComponent(profile.selectedModel)}`);
       headers.set('content-type', audio.mimeType);
-      body = new Uint8Array(audio.bytes);
-    } else {
-      url = endpoint(profile.baseUrl, 'audio/transcriptions');
-      const form = new FormData();
-      form.set('model', profile.selectedModel);
-      form.set('file', new Blob([new Uint8Array(audio.bytes)], { type: audio.mimeType }), audio.name);
-      body = form;
+      const url = endpoint(profile.baseUrl, `listen?model=${encodeURIComponent(profile.selectedModel)}`);
+      const data = object(await this.request(url, { method: 'POST', headers, body: bytes, timeout }));
+      const channel = object(list(object(data.results).channels)[0] ?? {});
+      return text(object(list(channel.alternatives)[0] ?? {}).transcript) ?? '';
     }
-    const data = object(await this.request(url, { method: 'POST', headers, body }, 60_000));
-    if (profile.preset === 'deepgram') {
-      const results = object(data.results);
-      const channel = Array.isArray(results.channels) ? results.channels[0] : null;
-      const alternatives = channel && Array.isArray(object(channel).alternatives) ? object(channel).alternatives as unknown[] : [];
-      return alternatives[0] ? text(object(alternatives[0]).transcript) ?? '' : '';
-    }
+    const form = new FormData();
+    form.set('model', profile.selectedModel);
+    // OpenAI's speaker-labelling models refuse longer audio without this.
+    if (profile.preset === 'openai' && profile.selectedModel.includes('diarize')) form.set('chunking_strategy', 'auto');
+    form.set('file', new Blob([bytes], { type: audio.mimeType }), audio.name);
+    const url = endpoint(profile.baseUrl, 'audio/transcriptions');
+    const data = object(await this.request(url, { method: 'POST', headers, body: form, timeout }));
     return text(data.text) ?? '';
   }
 }
