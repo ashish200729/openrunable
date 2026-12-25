@@ -22,9 +22,13 @@
   --muted-foreground: #6b6b67;
   --accent: #f0efeb;
   --accent-foreground: #111111;
-  --destructive: #111111;
+  --destructive: #a63a2b;
+  --destructive-surface: #fbf1ee;
+  --success: #2f6b4a;
+  --success-surface: #eef4ef;
+  --sidebar: #f3f2ee;
   --border: #e5e4df;
-  --input: #e5e4df;
+  --input: #918f88;
   --ring: #111111;
   --radius: 0.75rem;
 }
@@ -47,6 +51,10 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-surface: var(--destructive-surface);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-sidebar: var(--sidebar);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -54,6 +62,12 @@
   --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.35);
+}
+
+/* Windows and Linux draw wide, always-visible scrollbars. macOS keeps its overlay ones. */
+@utility scrollbar-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent;
 }
 
 @layer base {
@@ -68,4 +82,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -6,7 +6,7 @@ Chat is the intended general AI workspace and the shared conversation context fo
 
 ## Starter template
 
-The desktop screen shows a centered new-task composition layout, read-only composer preview, unavailable toolbar controls, and an empty recent area in the sidebar. Sending, attachments, model selection, tools, and persistence are unavailable. The site introduces Chat as a planned capability.
+The desktop screen shows a greeting and a panel that states Chat is not available yet. The panel shows the default language model from Providers, or a link to connect one. Sending, attachments, tools, and persistence are unavailable, and no controls are shown for them. The site introduces Chat as a planned capability.
 
 ## Future flow and boundaries
 

@@ -1,7 +1,7 @@
-import { app, systemPreferences } from 'electron';
+import { app, shell, systemPreferences } from 'electron';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { FlowSetupState } from '@openrunable/contracts/desktop';
+import type { FlowPrivacyPane, FlowSetupState } from '@openrunable/contracts/desktop';
 
 interface StoredFlowSetup {
   onboardingDismissed: boolean;
@@ -19,25 +19,26 @@ function filePath(): string {
 }
 
 async function readStored(): Promise<StoredFlowSetup> {
+  let contents: string;
   try {
-    const parsed: unknown = JSON.parse(await readFile(filePath(), 'utf8'));
-    if (typeof parsed !== 'object' || parsed === null)
-      throw new Error('Invalid Flow setup file');
-    const value = parsed as Record<string, unknown>;
-    if (
-      typeof value.onboardingDismissed !== 'boolean' ||
-      typeof value.windowsMicrophoneVerified !== 'boolean'
-    ) {
-      throw new Error('Invalid Flow setup file');
-    }
-    return {
-      onboardingDismissed: value.onboardingDismissed,
-      windowsMicrophoneVerified: value.windowsMicrophoneVerified,
-    };
+    contents = await readFile(filePath(), 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return defaults;
     throw error;
   }
+  // The file only remembers setup progress, so a damaged one restarts setup instead of blocking Flow.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(contents);
+  } catch {
+    return defaults;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return defaults;
+  const value = parsed as Record<string, unknown>;
+  return {
+    onboardingDismissed: value.onboardingDismissed === true,
+    windowsMicrophoneVerified: value.windowsMicrophoneVerified === true,
+  };
 }
 
 function saveStored(change: Partial<StoredFlowSetup>): Promise<void> {
@@ -93,6 +94,21 @@ export async function requestFlowMicrophone(): Promise<FlowSetupState> {
   if (process.platform === 'darwin')
     await systemPreferences.askForMediaAccess('microphone');
   return getFlowSetup();
+}
+
+const privacyPanes: Partial<Record<NodeJS.Platform, Partial<Record<FlowPrivacyPane, string>>>> = {
+  darwin: {
+    accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+    microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+  },
+  win32: { microphone: 'ms-settings:privacy-microphone' },
+};
+
+export async function openFlowPrivacySettings(pane: FlowPrivacyPane): Promise<void> {
+  const panes = privacyPanes[process.platform];
+  const url = panes && Object.hasOwn(panes, pane) ? panes[pane] : undefined;
+  if (!url) throw new Error('This privacy setting is unavailable on this platform');
+  await shell.openExternal(url);
 }
 
 export async function finishFlowWindowsMicrophoneCheck(

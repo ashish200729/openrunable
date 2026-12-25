@@ -17,6 +17,14 @@
       "types": "./src/components/badge.tsx",
       "default": "./src/components/badge.tsx"
     },
+    "./input": {
+      "types": "./src/components/input.tsx",
+      "default": "./src/components/input.tsx"
+    },
+    "./notice": {
+      "types": "./src/components/notice.tsx",
+      "default": "./src/components/notice.tsx"
+    },
     "./separator": {
       "types": "./src/components/separator.tsx",
       "default": "./src/components/separator.tsx"

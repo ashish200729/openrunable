@@ -1,25 +1,35 @@
-import { ArrowDownRight } from 'lucide-react';
-import { buttonVariants } from '@openrunable/ui/button';
-import { cn } from '@openrunable/ui/lib/utils';
+import { ArrowUpRight } from 'lucide-react';
+import { repositoryUrl } from '../../lib/site';
+import { Container } from '../Container';
 
 const principles = [
-  { title: 'One workspace', body: 'Chat, dictation, and meeting context are planned as connected parts of one desktop experience.' },
-  { title: 'Your providers', body: 'Choose services for the capabilities you use, with clear boundaries around each connection.' },
-  { title: 'Local-first', body: 'Personal work begins on your computer. Optional sync can be a separate choice later.' }
+  { title: 'Direct connections', body: 'Requests go from your computer straight to the provider you picked. There is no OpenRunable server in between.' },
+  { title: 'Stored on your computer', body: 'Your settings and encrypted keys live in a local database. There is no account to create.' },
+  { title: 'Open source', body: 'The code is MIT licensed. You can read exactly how your keys are handled, and change it if you disagree.' }
 ];
 
 export function Principles() {
   return (
-    <section id="principles" className="scroll-mt-12 bg-[#111110] px-5 py-22 text-[#F7F6F2] sm:px-8 lg:px-12 lg:py-28">
-      <div className="mx-auto max-w-[1260px]">
-        <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-20">
-          <h2 className="max-w-[700px] font-display text-[clamp(3rem,5.3vw,5.7rem)] leading-[1.05] tracking-[-0.03em]">A workspace you can make your own.</h2>
-          <div className="lg:pt-3"><p className="max-w-[440px] text-base leading-8 text-[#F7F6F2]/70">OpenRunable starts with a small, honest foundation. The screens are templates for a local-first product built around your provider choices.</p><a href="#status" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'mt-7 rounded-lg border-[#F7F6F2]/25 bg-transparent px-5 text-[#F7F6F2] hover:bg-[#F7F6F2]/10')}>See the project status <ArrowDownRight className="size-4" /></a></div>
-        </div>
-        <div className="mt-16 grid border-t border-[#F7F6F2]/25 md:grid-cols-3">
-          {principles.map(({ title, body }) => <div key={title} className="border-b border-[#F7F6F2]/25 py-7 md:border-b-0 md:pr-9 md:pt-9 md:[&:not(:first-child)]:border-l md:[&:not(:first-child)]:pl-9"><h3 className="text-base font-semibold">{title}</h3><p className="mt-3 max-w-[320px] text-sm leading-7 text-[#F7F6F2]/65">{body}</p></div>)}
-        </div>
-      </div>
+    <section id="approach" aria-labelledby="approach-title" className="bg-[#111110] py-20 text-primary-foreground lg:py-28">
+      <Container>
+        <h2 id="approach-title" className="max-w-[640px] text-balance font-display text-[36px]/[42px] tracking-[-0.02em] md:text-[44px]/[50px]">
+          Nothing between you and your provider.
+        </h2>
+        <ul className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10 lg:mt-16 lg:gap-16">
+          {principles.map(({ title, body }) => (
+            <li key={title} className="border-t border-primary-foreground/25 pt-6">
+              <h3 className="text-base/[26px] font-semibold">{title}</h3>
+              <p className="mt-2 text-pretty text-base/[26px] text-primary-foreground/70">{body}</p>
+            </li>
+          ))}
+        </ul>
+        <a
+          href={`${repositoryUrl}/blob/main/docs/architecture.md`}
+          className="mt-10 inline-flex min-h-11 items-center gap-1 rounded-sm text-base font-semibold underline decoration-primary-foreground/35 underline-offset-4 transition-colors hover:decoration-primary-foreground focus-visible:outline-primary-foreground"
+        >
+          Read the architecture notes <ArrowUpRight className="size-4" aria-hidden="true" />
+        </a>
+      </Container>
     </section>
   );
 }

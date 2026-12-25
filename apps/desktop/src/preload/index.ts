@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopBridge } from '@openrunable/contracts/desktop';
 
-// Expose one audited method, rather than forwarding ipcRenderer or arbitrary channels.
+// Expose named, audited methods rather than forwarding ipcRenderer or arbitrary channels.
 const desktopBridge: DesktopBridge = {
   getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
   listProviderCatalog: () => ipcRenderer.invoke('providers:catalog'),
@@ -21,6 +21,7 @@ const desktopBridge: DesktopBridge = {
     ipcRenderer.invoke('flow:beginWindowsMicrophoneCheck'),
   finishFlowWindowsMicrophoneCheck: (granted) =>
     ipcRenderer.invoke('flow:finishWindowsMicrophoneCheck', granted),
+  openFlowPrivacySettings: (pane) => ipcRenderer.invoke('flow:openPrivacySettings', pane),
   dismissFlowOnboarding: () => ipcRenderer.invoke('flow:dismissOnboarding'),
 };
 
